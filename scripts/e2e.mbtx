@@ -149,6 +149,29 @@ async fn main {
   println(
     "Sintel joint: split reference, edit and two clock rates restored byte for byte",
   )
+  let hole = "_build/missing-" + target + ".srt"
+  let restored = "_build/interpolated-" + target + ".srt"
+  let reduced = divided
+    .split("\n\n")
+    .filter(s => !s.has_prefix("5\n"))
+    .map(s => s.to_owned())
+    .collect()
+    .join("\n\n")
+  @fs.write_text(hole, reduced, create_mode=CreateNew)
+  defer @fs.remove(hole, allow_missing=true)
+  let repair = ["align", hole, mixed, "-o", restored, "--joint"]
+  ignore(invoke(target, repair, 2))
+  assert_false(@fs.exists(restored))
+  let bridged = invoke(target, [..repair, "--bridge"], 0)
+  defer @fs.remove(restored, allow_missing=true)
+  guard @json.parse(bridged)
+    is { "interpolated": Array([{ "target": Number(4, ..), .. }]), .. } else {
+    fail("expected one interpolated cue")
+  }
+  assert_eq(@fs.read_binary(restored), @fs.read_binary(golden))
+  println(
+    "Sintel bridge: missing reference cue 5, target retained and restored",
+  )
   let grouped = invoke(
     target,
     ["align", split, t, "-o", grouped_out, "--grouped"],

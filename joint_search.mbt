@@ -45,6 +45,7 @@ priv struct JointSearch {
   r : Array[Span]
   t : Array[Span]
   window : Int32
+  bridge : Bool
   table : Array[Array[Route]]
   mut remaining : Int32
 }
@@ -86,6 +87,7 @@ fn JointSearch::explore(
   refs : Array[Span],
   times : Array[Span],
   grouping : Int32,
+  gap_at : Int32,
 ) -> Unit raise SyncError {
   if i >= self.t.length() || j >= self.r.length() {
     return
@@ -146,6 +148,7 @@ fn JointSearch::explore(
           intercepts(refs, times, rate + 1).width() < votes.width()
         )
       if !clipped &&
+        (gap_at < 0 || links.length() >= gap_at + 2) &&
         links.length() >= 4 &&
         t.end_ms - times[0].start_ms >= 10000 {
         let offset = votes.low + votes.width() / 2L
@@ -165,7 +168,32 @@ fn JointSearch::explore(
           retain(dest, { cost, previous: Some(p), section: Some(section), })
         }
       }
-      self.explore(prefix, i + m, j + n, links, refs, times, penalty)
+      self.explore(prefix, i + m, j + n, links, refs, times, penalty, gap_at)
+      // Skip only at a matched boundary. Require two links on both sides
+      // of the hole and never bridge across separate fitted sections.
+      if self.bridge && gap_at < 0 && links.length() >= 2 {
+        for (dt, dr) in [(1, 0), (2, 0), (0, 1), (0, 2)] {
+          let ti = i + m + dt
+          let ri = j + n + dr
+          if ti + 1 >= self.t.length() || ri + 1 >= self.r.length() {
+            continue
+          }
+          if self.t[ti].start_ms - t.end_ms > 20000 ||
+            self.r[ri].start_ms - r.end_ms > 20000 {
+            continue
+          }
+          self.explore(
+            prefix,
+            ti,
+            ri,
+            links,
+            refs,
+            times,
+            penalty + 600 + 150 * (dt + dr - 1),
+            links.length(),
+          )
+        }
+      }
     }
     ignore(links.pop())
     ignore(refs.pop())
@@ -180,11 +208,13 @@ fn search_joint(
   r : Array[Span],
   t : Array[Span],
   window : Int32,
+  bridge : Bool,
 ) -> Array[Route] raise SyncError {
   let search = JointSearch::{
     r,
     t,
     window,
+    bridge,
     remaining: 8000000,
     table: Array::makei((r.length() + 1) * (t.length() + 1), _ => []),
   }
@@ -199,7 +229,7 @@ fn search_joint(
         retain(prefix, path)
       }
       if !prefix.is_empty() {
-        search.explore(prefix, i, j, links, refs, times, 0)
+        search.explore(prefix, i, j, links, refs, times, 0, -1)
       }
     }
   }

@@ -26,6 +26,7 @@ pub struct JointReport {
   alternate_cost : Int32?
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
+  interpolated : Array[Interpolation]
   blockers : Array[String]
 }
 
@@ -49,6 +50,7 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
     ..e,
     sections: copy_sections(e.sections),
     unmatched_reference: e.unmatched_reference.copy(),
+    interpolated: e.interpolated.copy(),
     blockers: e.blockers.copy(),
   }
 }
@@ -130,6 +132,7 @@ pub fn align_joint(
   reference : Array[Span],
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
+  bridge~ : Bool = false,
 ) -> JointPlan raise SyncError {
   validate(reference, "reference")
   validate(target, "target")
@@ -141,7 +144,7 @@ pub fn align_joint(
       "joint search requires chapters of at most 240 target cues and 500000 grid cells",
     )
   }
-  let routes = search_joint(reference, target, max_shift_ms)
+  let routes = search_joint(reference, target, max_shift_ms, bridge)
   let sections = if routes.is_empty() { [] } else { routes[0].trace() }
   let blockers = []
   if routes.is_empty() {
@@ -171,6 +174,7 @@ pub fn align_joint(
   let evidence = JointReport::{
     sections,
     unmatched_reference,
+    interpolated: interpolations(sections, reference, target),
     blockers,
     cost: routes.get(0).map(p => p.cost),
     alternate_cost: routes.get(1).map(p => p.cost),

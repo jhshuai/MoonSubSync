@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
@@ -64,6 +64,13 @@ pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]
 
 #derive(Eq, @json.ToJson)
+pub struct Interpolation {
+  target : Int32
+  start_range_ms : (Int32, Int32)
+  end_range_ms : (Int32, Int32)
+}
+
+#derive(Eq, @json.ToJson)
 pub struct JointLink {
   target : Int32
   reference : Int32
@@ -83,6 +90,7 @@ pub struct JointReport {
   alternate_cost : Int32?
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
+  interpolated : Array[Interpolation]
   blockers : Array[String]
 }
 

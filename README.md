@@ -37,8 +37,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -87,7 +87,7 @@ and [algorithm and scenarios](DESIGN.md).
   200000 split lines. Bare CR, NUL, timing settings, arrows in body text
   and missing cue separators are rejected.
 * One-to-one, order-preserving pairing by default. Missing reference-only cues are
-  reported. Any unpaired target cue blocks automatic export. No speech
+  reported. Unpaired target cues block automatic export unless explicitly bridged. No speech
   recognition, overlapping dialogue or video input.
 
 ## Different line breaks across languages
@@ -131,6 +131,26 @@ splits one English cue and stretches the Spanish timestamps by 25/24 and
 The corrected track must match all bytes of the original Spanish subtitles.
 Millisecond rounding can make the fitted rate differ slightly from the
 injected rate. This is a controlled experiment on real subtitle data.
+
+### When a translation has an extra line
+
+Start with `inspect ref.srt target.srt --joint`. If the reference omits a
+line in an otherwise continuous passage, try `--joint --bridge` or
+`@sync.align_joint(r, t, bridge=true)`. This allows one interior run of
+one or two unmatched cues on one side per section. At least two matched
+groups must flank **each** side. Both enclosing gaps must be at most
+20 seconds. No extrapolation at a section edge is allowed.
+
+Target-only lines retain their text and receive the section clock. Inspect
+`interpolated` for their zero-based indices and the possible start and end
+ranges in milliseconds. These ranges assume the selected correspondence
+and timing tolerance. They cannot confirm a line belongs in the cut.
+Reference-only lines appear in `unmatched_reference`. To write a new file
+use `align ref.srt target.srt -o out.srt --joint --bridge`.
+
+The mixed Sintel test also removes cue 5 from the reference. Strict joint
+mode then requests review. Bridge mode reports target index 4, keeps that
+line and restores the original Spanish bytes.
 
 ## Correct a steadily drifting clock
 

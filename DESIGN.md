@@ -172,6 +172,24 @@ extension attempts and endpoint groups visited for fitting. Exhaustion
 returns a limit error without publishing an incomplete optimum. Tests
 compare both costs with exhaustive cut enumeration on small regular grids.
 
+## Constrained gaps and timing uncertainty
+
+The optional bridge search adds a skip of one or two cues in exactly one
+track between consecutive matches. It costs 600 or 750 points respectively.
+At most one such event can occur per section, with two adjacent matched
+groups required on each side and a maximum bracket of 20000 ms in both
+tracks. Skipped cues do not vote on rate or intercept. Competing skip
+locations participate in the same two-history ranking as cuts and joins.
+
+For each target-only endpoint x and feasible rate p, the possible intercepts
+in ticks are [max(v)−75000000, min(v)+75000000]. Adding xp yields a convex
+lower function and a concave upper function. Integer binary searches find
+the smallest and largest projections over the entire feasible rate range.
+The reported extremes are rounded to milliseconds. Each endpoint range is
+marginal, so independent choices at the two extremes need not come from the
+same clock. Export always uses the single fitted section clock. A white-box
+test enumerates every feasible rate to check the bounds.
+
 ## Reproduction and roadmap
 
 First demonstrate a known two-part delay on public Sintel timings, compare

@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -60,6 +60,10 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
+  let (cmd, bridge) = match cmd {
+    [.. rest, "--joint", "--bridge"] => (rest.to_owned() + ["--joint"], true)
+    _ => (cmd, false)
+  }
   let (cmd, grouped, clock, joint) = match cmd {
     [.. rest, "--grouped"] => (rest.to_owned(), true, false, false)
     [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true, false)
@@ -78,6 +82,7 @@ async fn run(args : Array[String]) -> Int32 {
       reference.track(),
       target.track(),
       max_shift_ms=window,
+      bridge~,
     )
     let report = plan.report()
     (ToJson::to_json(report), report.blockers, Joint(plan))
