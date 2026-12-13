@@ -172,6 +172,52 @@ async fn main {
   println(
     "Sintel bridge: missing reference cue 5, target retained and restored",
   )
+  // Repeat the entire reference seven hundred seconds later. Both copies
+  // fit the mixed translation; no earlier occurrence is preferred.
+  let repeat = "_build/repeated-" + target + ".srt"
+  let pinned = "_build/pinned-" + target + ".srt"
+  let rows = []
+  for row in reduced.split("\n") {
+    if row.split_once(" --> ") is Some((a, b)) {
+      rows.push(delayed(a, 700000) + " --> " + delayed(b, 700000))
+    } else {
+      rows.push(row.to_owned())
+    }
+  }
+  @fs.write_text(
+    repeat,
+    reduced + "\n\n" + rows.join("\n"),
+    create_mode=CreateNew,
+  )
+  defer @fs.remove(repeat, allow_missing=true)
+  let request = ["align", repeat, mixed, "-o", pinned, "--joint", "--bridge"]
+  let window = ["--max-shift-ms", "1000000"]
+  let review = invoke(target, [..request, ..window], 2)
+  guard @json.parse(review)
+    is {
+      "distinguishing_starts": Array([_, ..]),
+      "alternate_sections": Array([_, ..]),
+      ..
+    } else {
+    fail("missing competing path")
+  }
+  ignore(invoke(target, [..request, "--pin", "0:0", ..window], 1))
+  ignore(invoke(target, [..request, "--pin", "1:1", ..window], 2))
+  assert_false(@fs.exists(pinned))
+  let approved = invoke(
+    target,
+    [..request, "--pin", "1:1", "--pin", "13:13", ..window],
+    0,
+  )
+  defer @fs.remove(pinned, allow_missing=true)
+  guard @json.parse(approved)
+    is { "pins": Array([_, _]), "interpolated": Array([_]), .. } else {
+    fail("expected two constraints and one interpolation")
+  }
+  assert_eq(@fs.read_binary(pinned), @fs.read_binary(golden))
+  println(
+    "Sintel pins: repeat rejected, partial pin blocked, two verified starts restored the track",
+  )
   let grouped = invoke(
     target,
     ["align", split, t, "-o", grouped_out, "--grouped"],

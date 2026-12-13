@@ -190,6 +190,23 @@ marginal, so independent choices at the two extremes need not come from the
 same clock. Export always uses the single fitted section clock. A white-box
 test enumerates every feasible rate to check the bounds.
 
+## Constraining competing paths
+
+A pin fixes the starting indices of one correspondence. Sort a private
+copy by target index and reject duplicates or reversals on either axis.
+For each track, mark positions between pins with twice the number of pins
+already passed, and pin number k (one-based) with 2k−1. Equal labels then
+identify compatible open rectangles or the exact pinned point. Joining
+two cues cannot consume a pin at the second position. A skip inside a
+section cannot pass a pin. Since every target position must be covered,
+the reference prefix scan cannot bypass a required pair either.
+
+Recompute both cheapest histories under these constraints. Expose both
+traces and their earliest differing starts as review evidence. If histories
+differ only in the cut layout there may be no distinguishing starts.
+A suggested position is not a recommendation to accept that hypothesis.
+No constraint disables rate, timing, margin or export checks.
+
 ## Reproduction and roadmap
 
 First demonstrate a known two-part delay on public Sintel timings, compare

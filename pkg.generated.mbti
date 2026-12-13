@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, pins? : Array[CuePin]) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
@@ -55,6 +55,12 @@ pub struct ClockReport {
   blockers : Array[String]
 }
 
+#derive(Eq, @json.ToJson)
+pub(all) struct CuePin {
+  target : Int32
+  reference : Int32
+}
+
 pub struct Document {
   // private fields
 }
@@ -88,6 +94,9 @@ pub fn JointPlan::report(Self) -> JointReport
 pub struct JointReport {
   cost : Int32?
   alternate_cost : Int32?
+  alternate_sections : Array[JointSection]
+  pins : Array[CuePin]
+  distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
   interpolated : Array[Interpolation]

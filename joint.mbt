@@ -24,6 +24,9 @@ pub struct JointSection {
 pub struct JointReport {
   cost : Int32?
   alternate_cost : Int32?
+  alternate_sections : Array[JointSection]
+  pins : Array[CuePin]
+  distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
   interpolated : Array[Interpolation]
@@ -49,6 +52,9 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
   {
     ..e,
     sections: copy_sections(e.sections),
+    alternate_sections: copy_sections(e.alternate_sections),
+    pins: e.pins.copy(),
+    distinguishing_starts: e.distinguishing_starts.copy(),
     unmatched_reference: e.unmatched_reference.copy(),
     interpolated: e.interpolated.copy(),
     blockers: e.blockers.copy(),
@@ -133,6 +139,7 @@ pub fn align_joint(
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
   bridge~ : Bool = false,
+  pins~ : Array[CuePin] = [],
 ) -> JointPlan raise SyncError {
   validate(reference, "reference")
   validate(target, "target")
@@ -144,16 +151,31 @@ pub fn align_joint(
       "joint search requires chapters of at most 240 target cues and 500000 grid cells",
     )
   }
-  let routes = search_joint(reference, target, max_shift_ms, bridge)
+  let grid = pin_grid(pins, reference.length(), target.length())
+  let routes = search_joint(reference, target, max_shift_ms, bridge, grid)
+  let alternate_sections = if routes.length() > 1 {
+    routes[1].trace()
+  } else {
+    []
+  }
   let sections = if routes.is_empty() { [] } else { routes[0].trace() }
+  let distinguishing_starts = differing_starts(sections, alternate_sections)
   let blockers = []
-  if routes.is_empty() {
+  if routes.is_empty() && !pins.is_empty() {
+    blockers.push(
+      "no complete fit respects the supplied pins; check the positions and shift window",
+    )
+  } else if routes.is_empty() {
     blockers.push(
       "no complete joint fit; check cue order, short sections and unmatched target lines",
     )
   } else if routes.length() > 1 && routes[1].cost - routes[0].cost <= 100 {
     blockers.push(
-      "ambiguous joint fit; inspect repeating passages and the search window",
+      if distinguishing_starts.is_empty() {
+        "ambiguous joint fit; inspect the competing cuts or split at a verified edit"
+      } else {
+        "ambiguous joint fit; compare alternate_sections and pin a verified corresponding group start"
+      },
     )
   }
   let used = Array::make(reference.length(), false)
@@ -172,6 +194,9 @@ pub fn align_joint(
   }
   let corrected = joint_project(sections, target, max_shift_ms, blockers)
   let evidence = JointReport::{
+    pins: grid.sorted,
+    alternate_sections,
+    distinguishing_starts,
     sections,
     unmatched_reference,
     interpolated: interpolations(sections, reference, target),

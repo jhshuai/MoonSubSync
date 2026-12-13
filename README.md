@@ -37,8 +37,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -151,6 +151,34 @@ use `align ref.srt target.srt -o out.srt --joint --bridge`.
 The mixed Sintel test also removes cue 5 from the reference. Strict joint
 mode then requests review. Bridge mode reports target index 4, keeps that
 line and restores the original Spanish bytes.
+
+### Resolve a repeated scene
+
+If the same timing pattern occurs several times, inspect `sections` and
+`alternate_sections`, including their starts, widths, clocks and costs.
+`distinguishing_starts` gives the first differing group starts when there
+are any. Verify the words or video at those positions before pinning one.
+A pin changes the search space and cannot establish which scene you meant.
+
+```sh
+moon run cmd/moonsubsync --target wasm -- inspect ref.srt target.srt --joint --bridge
+moon run cmd/moonsubsync --target wasm -- align ref.srt target.srt -o out.srt --joint --bridge --pin 1:1 --pin 13:13
+```
+
+CLI pins use **one-based target:reference positions** in file order, never
+SRT labels. Put them after `--joint` and optional `--bridge`, before the
+optional search window. The corresponding library argument is
+`pins=[{target: 0, reference: 0}, {target: 12, reference: 12}]`.
+JSON and library indices are zero-based. Each pair fixes the start of
+a match, including a possible split group. Pins must be unique, in range
+and order-preserving. Conflicts return exit 1. A valid constraint with
+no feasible alignment, or a remaining near tie, returns exit 2.
+
+The offline demo repeats the edited, split, incomplete reference 700 seconds
+later. It exercises refusal without pins, rejection of a malformed pin,
+refusal with only one verified start and byte-exact recovery with two.
+All transformations run in `scripts/e2e.mbtx` using the [credited
+Sintel files](THIRD_PARTY.md).
 
 ## Correct a steadily drifting clock
 

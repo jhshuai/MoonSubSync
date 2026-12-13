@@ -36,3 +36,14 @@ The following files retain that license.
 * The small synthetic tracks and exhaustive search oracle are local tests.
   The optimized solver uses prefix-maximum Fenwick trees and a
   problem-specific capped transition cost.
+
+## Mixed-edit tests
+
+The runnable joint tests in `scripts/e2e.mbtx` also derive temporary fixtures
+from the two CC BY 3.0 tracks credited above. They split the first English
+cue, remove English cue 5 in the gap test and repeat the edited reference
+700 seconds later in the ambiguity test. Spanish timestamps use factors
+25/24 and 20/19, rounded to milliseconds, followed by delays of 2500 and
+17500 ms. These are controlled edits, not separately sourced translations.
+The synthetic chapter fixtures and exhaustive cost and timing checks are
+local tests.

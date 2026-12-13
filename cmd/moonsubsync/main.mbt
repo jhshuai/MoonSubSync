@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge]] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -46,6 +46,40 @@ priv enum Correction {
 }
 
 ///|
+fn pin_number(s : StringView) -> Int32 raise CliError {
+  for c in s {
+    if c < '0' || c > '9' {
+      raise Message(
+        "use --pin TARGET:REFERENCE with positive decimal positions",
+      )
+    }
+  }
+  let n = @string.parse_int(s, radix=10) catch {
+    _ => raise Message("invalid pin position")
+  }
+  if n <= 0 {
+    raise Message("CLI pin positions start at 1")
+  }
+  n - 1
+}
+
+///|
+fn read_pins(
+  command : Array[String],
+) -> (Array[String], Array[@sync.CuePin]) raise CliError {
+  let pins = []
+  let mut end = command.length()
+  while end >= 2 && command[end - 2] == "--pin" {
+    guard command[end - 1].split_once(":") is Some((t, r)) else {
+      raise Message("use --pin TARGET:REFERENCE, for example --pin 3:12")
+    }
+    pins.push(@sync.CuePin::{ target: pin_number(t), reference: pin_number(r), })
+    end -= 2
+  }
+  (command[:end].to_owned(), pins)
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
@@ -60,6 +94,7 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
+  let (cmd, pins) = read_pins(cmd)
   let (cmd, bridge) = match cmd {
     [.. rest, "--joint", "--bridge"] => (rest.to_owned() + ["--joint"], true)
     _ => (cmd, false)
@@ -69,6 +104,9 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true, false)
     [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
     _ => (cmd, false, false, false)
+  }
+  if !joint && !pins.is_empty() {
+    raise Message("--pin requires --joint")
   }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
@@ -83,6 +121,7 @@ async fn run(args : Array[String]) -> Int32 {
       target.track(),
       max_shift_ms=window,
       bridge~,
+      pins~,
     )
     let report = plan.report()
     (ToJson::to_json(report), report.blockers, Joint(plan))

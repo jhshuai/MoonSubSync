@@ -46,6 +46,7 @@ priv struct JointSearch {
   t : Array[Span]
   window : Int32
   bridge : Bool
+  grid : PinGrid
   table : Array[Array[Route]]
   mut remaining : Int32
 }
@@ -92,6 +93,9 @@ fn JointSearch::explore(
   if i >= self.t.length() || j >= self.r.length() {
     return
   }
+  if self.grid.rows[i] != self.grid.columns[j] {
+    return
+  }
   self.charge(1)
   let x = self.t[i]
   let y = self.r[j]
@@ -121,6 +125,9 @@ fn JointSearch::explore(
         None => continue
         Some(a) => a
       }
+    }
+    if !self.grid.permits(i, j, m, n) {
+      continue
     }
     if !possible_delta(r.end_ms - r.start_ms, t.end_ms - t.start_ms) {
       continue
@@ -178,6 +185,9 @@ fn JointSearch::explore(
           if ti + 1 >= self.t.length() || ri + 1 >= self.r.length() {
             continue
           }
+          if !self.grid.can_skip(i + m, j + n, dt, dr) {
+            continue
+          }
           if self.t[ti].start_ms - t.end_ms > 20000 ||
             self.r[ri].start_ms - r.end_ms > 20000 {
             continue
@@ -209,12 +219,14 @@ fn search_joint(
   t : Array[Span],
   window : Int32,
   bridge : Bool,
+  grid : PinGrid,
 ) -> Array[Route] raise SyncError {
   let search = JointSearch::{
     r,
     t,
     window,
     bridge,
+    grid,
     remaining: 8000000,
     table: Array::makei((r.length() + 1) * (t.length() + 1), _ => []),
   }
