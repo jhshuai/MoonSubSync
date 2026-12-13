@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jhshuai/moonsubsync"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32) -> Plan raise SyncError
+
+pub fn apply_alignment(Plan, Array[Span]) -> Array[Span] raise SyncError
+
+pub fn parse_srt(String) -> Document raise SyncError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror SyncError {
+  InvalidTrack(String)
+  InvalidSrt(String)
+  LimitExceeded(String)
+  ReviewRequired(String)
+}
+pub impl Show for SyncError
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub struct Anchor {
+  target : Int32
+  reference : Int32
+  shift_ms : Int32
+  reward : Int32
+}
+
+pub struct Document {
+  // private fields
+}
+pub fn Document::render(Self, Array[Span]) -> String raise SyncError
+pub fn Document::track(Self) -> Array[Span]
+
+pub struct Plan {
+  // private fields
+}
+pub fn Plan::report(Self) -> Report
+
+#derive(Eq, @json.ToJson)
+pub struct Report {
+  score : Int32
+  rival_score : Int32?
+  rival_anchor : Anchor?
+  candidates : Int32
+  anchors : Array[Anchor]
+  segments : Array[Segment]
+  unmatched_target : Array[Int32]
+  unmatched_reference : Array[Int32]
+  blockers : Array[String]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Segment {
+  first : Int32
+  last : Int32
+  shift_ms : Int32
+  support : Int32
+  max_residual_ms : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct Span {
+  start_ms : Int32
+  end_ms : Int32
+}
+
+// Type aliases
+
+// Traits

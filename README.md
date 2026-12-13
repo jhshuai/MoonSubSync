@@ -1,0 +1,107 @@
+# MoonSubSync
+
+Repair a mistimed translation using a reference subtitle track. MoonSubSync
+matches **timing patterns**, so the two tracks can use different languages.
+It can infer several offsets when an intro or an intermission changes the
+timing halfway through a film.
+
+Use it for tracks with similar cue boundaries. A different script with a
+similar rhythm can still match. Review the inferred anchors before delivery.
+
+## Try it offline
+
+Use [MoonBit](https://www.moonbitlang.com/download/) with matching core
+(tested toolchain for development: `1.0.0-rc2+ca74ebe6d`). No other Mooncakes
+packages, model files or video tools are required.
+
+```sh
+moon run cmd/moonsubsync --target wasm -- inspect examples/sintel/reference.srt examples/sintel/delayed.srt
+moon run cmd/moonsubsync --target wasm -- align examples/sintel/reference.srt examples/sintel/delayed.srt -o fixed.srt
+```
+
+The [Sintel example](THIRD_PARTY.md) uses the official English track as
+reference and a deliberately delayed copy of the official Spanish track.
+The reference has 26 cues. Of 115 candidate pairs the winning path uses 26.
+The score is 23600 and the strongest different pairing scores 20160.
+
+| Target cues (one-based) | Injected delay | Inferred correction | Maximum start residual |
+|---|---:|---:|---:|
+| 1–12 | +2500 ms | −2500 ms | 0 ms |
+| 13–26 | +17500 ms | −17500 ms | 0 ms |
+
+Run `moon run scripts/e2e.mbtx -- wasm` to recreate the input in memory,
+verify the byte-for-byte result against `examples/sintel/expected.srt` and
+exercise review and overwrite protection. This is a controlled recovery
+experiment. It does not measure accuracy on unrelated translations.
+
+## Use your own files
+
+```text
+moonsubsync inspect REFERENCE.srt TARGET.srt [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--max-shift-ms N]
+```
+
+The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
+print a JSON report to stdout for valid input. Positions in JSON are
+zero-based, segment endpoints inclusive. Add each signed `shift_ms` to the
+target. Diagnostics use one-based cue numbers. The default search window is
+±300000 ms. Narrowing it excludes possible matches, so choose a limit based
+on the actual edit.
+
+* **Exit 0** — a supported plan, and for `align`, a newly created output.
+* **Exit 1** — invalid input, resource limit, bad arguments or I/O failure.
+  Use a fresh output path. A failed disk write may leave an incomplete new file.
+* **Exit 2** — review required. Read `blockers`, `unmatched_target`,
+  `rival_anchor` and `segments`. No corrected file is written.
+
+## Library
+
+From a local workspace containing this module, import
+`"jhshuai/moonsubsync" @sync` in your `moon.pkg`. In a raising function:
+
+```moonbit
+let reference = @sync.parse_srt(reference_text)
+let target = @sync.parse_srt(target_text)
+let plan = @sync.align_tracks(reference.track(), target.track())
+let report = plan.report()
+let output = if report.blockers.is_empty() {
+  Some(target.render(@sync.apply_alignment(plan, target.track())))
+} else {
+  None
+}
+```
+
+Call `align_tracks` directly on arrays of `Span` to use other subtitle
+formats. The plan owns its input times and rejects stale target timings.
+Reports are detached copies. See the [public interface](pkg.generated.mbti)
+and [algorithm and scenarios](DESIGN.md).
+
+## Boundaries
+
+* Ordered, non-overlapping intervals with positive duration from 0 through
+  359999999 ms. At most 10000 cues per track, 4 million inspected pairs and
+  60000 candidate pairs. Split long or repetitive material into chapters.
+* Numbered UTF-8 SRT, strict `HH:MM:SS,mmm --> HH:MM:SS,mmm`, LF or CRLF.
+  Preserves BOM, IDs, line breaks, spacing, markup and payload. The CLI
+  allows 8 MiB per file. The parser caps text at 8 Mi UTF-16 units and
+  200000 split lines. Bare CR, NUL, timing settings, arrows in body text
+  and missing cue separators are rejected.
+* One-to-one, order-preserving pairing. Missing reference-only cues are
+  reported. Any unpaired target cue blocks automatic export. No speech
+  recognition, automatic drift scaling, overlapping dialogue or video input.
+
+## Development
+
+```sh
+moon fmt --check
+moon fmt scripts/e2e.mbtx --check
+moon info
+moon check --deny-warn --target wasm,wasm-gc,js,native
+moon test --deny-warn --target wasm,wasm-gc,js,native
+moon run --deny-warn scripts/e2e.mbtx -- wasm
+moon run --deny-warn scripts/e2e.mbtx -- native
+```
+
+Use Node.js for JS and a system C toolchain for native. CI runs these checks
+on Linux, macOS and Windows. The library is licensed under
+[Apache-2.0](LICENSE). [Fixture credits and sources](THIRD_PARTY.md).

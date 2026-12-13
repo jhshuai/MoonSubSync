@@ -1,0 +1,36 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: hustcer/setup-moonbit@9199da0ab63ea0c0bab1dc15f03d76e17ed4f75f
+        with:
+          version: 1.0.0-rc2+ca74ebe6d
+          core-version: 1.0.0-rc2+ca74ebe6d
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: moon version --all
+      - run: moon fmt --check
+      - run: moon fmt scripts/e2e.mbtx --check
+      - run: moon info
+      - run: git diff --exit-code -- pkg.generated.mbti cmd/moonsubsync/pkg.generated.mbti
+      - run: moon check --deny-warn --target wasm,wasm-gc,js,native
+      - run: moon test --deny-warn --target wasm,wasm-gc,js,native
+      - run: moon run --deny-warn scripts/e2e.mbtx -- wasm
+      - run: moon run --deny-warn scripts/e2e.mbtx -- native

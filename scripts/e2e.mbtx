@@ -1,0 +1,116 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// Independent fixture builder for the official timestamps.
+fn delayed(time : StringView, delay : Int32) -> String raise {
+  let h = @string.parse_int(time[:2], radix=10)
+  let m = @string.parse_int(time[3:5], radix=10)
+  let s = @string.parse_int(time[6:8], radix=10)
+  let ms = @string.parse_int(time[9:], radix=10)
+  let n = ((h * 60 + m) * 60 + s) * 1000 + ms + delay
+  fn two(x : Int32) -> String {
+    (100 + x).to_string()[1:].to_owned()
+  }
+  two(n / 3600000) +
+  ":" +
+  two(n / 60000 % 60) +
+  ":" +
+  two(n / 1000 % 60) +
+  "," +
+  (1000 + n % 1000).to_string()[1:].to_owned()
+}
+
+///|
+fn inject(source : String) -> String raise {
+  let lines = []
+  let mut count = 0
+  for row in source.split("\n") {
+    if row.split_once(" --> ") is Some((a, b)) {
+      let shift = if count < 12 { 2500 } else { 17500 }
+      lines.push(delayed(a, shift) + " --> " + delayed(b, shift))
+      count += 1
+    } else {
+      lines.push(row.to_owned())
+    }
+  }
+  assert_eq(count, 26)
+  lines.join("\n")
+}
+
+///|
+async fn invoke(
+  target : String,
+  args : Array[String],
+  expected : Int32,
+) -> String {
+  let result = @process.Cmd(
+    "moon",
+    ["run", "cmd/moonsubsync", "--target", target, "--deny-warn", "--", ..args],
+    accepted_exit_code=_ => true,
+  ).run(stdout=Collect, stderr=Collect)
+  if result.exit_code != expected {
+    fail(
+      "expected \{expected}, got \{result.exit_code} \{result.stderr_text()}",
+    )
+  }
+  result.stdout_text()
+}
+
+///|
+async fn main {
+  let r = "examples/sintel/reference.srt"
+  let t = "examples/sintel/delayed.srt"
+  let golden = "examples/sintel/expected.srt"
+  let fixture = inject(@fs.read_text(golden))
+  if @env.args().get(1) == Some("--make-fixture") {
+    @fs.write_text(t, fixture, create_mode=CreateNew)
+    return
+  }
+  let target = @env.args().get(1).unwrap_or("wasm")
+  guard target == "wasm" || target == "native" else {
+    fail("use wasm or native")
+  }
+  assert_eq(@fs.read_text(t), fixture)
+  let output = "_build/sintel-" + target + ".srt"
+  @fs.mkdir("_build", allow_existing=true)
+  guard !@fs.exists(output) else {
+    fail("choose a clean build directory; output exists")
+  }
+  let args = ["align", r, t, "-o", output]
+  let blocked = invoke(target, args + ["--max-shift-ms", "0"], 2)
+  guard @json.parse(blocked) is { "blockers": Array([_, ..]), .. } else {
+    fail("missing review evidence")
+  }
+  assert_false(@fs.exists(output))
+  let report = invoke(target, args, 0)
+  defer @fs.remove(output, allow_missing=true)
+  guard @json.parse(report)
+    is {
+      "score": Number(23600, ..),
+      "segments": Array(
+        [
+          { "support": Number(12, ..), "shift_ms": Number(-2500, ..), .. },
+          { "support": Number(14, ..), "shift_ms": Number(-17500, ..), .. },
+        ],
+      ),
+      "blockers": Array([]),
+      ..
+    } else {
+    fail("unexpected correction: " + report)
+  }
+  assert_eq(@fs.read_binary(output), @fs.read_binary(golden))
+  assert_eq(invoke(target, ["inspect", r, t], 0), report)
+  ignore(invoke(target, ["align", r, golden, "-o", output], 1))
+  assert_eq(@fs.read_binary(output), @fs.read_binary(golden))
+  println(
+    "Sintel \{target}: 26 cues, two shifts, byte-exact restoration, review and overwrite guards passed",
+  )
+}

@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Preserve the opening and closing blank lines in upstream subtitle fixtures.
+examples/sintel/*.srt -text whitespace=-blank-at-eof
