@@ -238,3 +238,22 @@ exhaustive cases. All verification must run without a private service.
 Later explore nonlinear speed changes and external
 speech activity tracks. Each needs independent reference data and regression
 checks before it can participate in automatic correction.
+
+## Anchored nonlinear time mapping
+
+Interpolate ordered corresponding times with a cubic Hermite segment per
+interval. A shared tangent in integer ppm is the rounded harmonic mean
+of adjacent rounded secants, using the nearest one at either extreme.
+Coalesce shared times only when both coordinates agree. Check each exact
+secant and the three derivative Bézier controls (left tangent, three
+times the secant minus both tangents, right tangent) against 0.94–1.06.
+The derivative is a convex combination of these controls. The certificate
+is sufficient and conservative, so some valid curves can be rejected.
+
+Evaluate with de Casteljau subdivision in units of 1/3000000 ms. Split
+each control difference into quotient and remainder before multiplying
+by elapsed time. The remainder product stays below 360000000² and
+each interpolation rounds to the nearest internal unit. Convert to
+integer milliseconds at the end and check every projected interval.
+Complexity is O(p log p + n log p) for p pins and n cues. No times are
+inferred outside the outer anchors.

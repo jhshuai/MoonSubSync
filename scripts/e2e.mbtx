@@ -15,13 +15,18 @@ fn delayed(
   delay : Int32,
   stretched~ : Bool = false,
   second_rate~ : Bool = false,
+  curved~ : Bool = false,
 ) -> String raise {
   let h = @string.parse_int(time[:2], radix=10)
   let m = @string.parse_int(time[3:5], radix=10)
   let s = @string.parse_int(time[6:8], radix=10)
   let ms = @string.parse_int(time[9:], radix=10)
   let raw = ((h * 60 + m) * 60 + s) * 1000 + ms
-  let n = if second_rate {
+  let n = if curved {
+    raw +
+    ((raw.to_int64() * raw.to_int64() + 25000000L) / 50000000L).to_int() +
+    delay
+  } else if second_rate {
     ((raw.to_int64() * 20L + 9L) / 19L).to_int() + delay
   } else if stretched {
     ((raw.to_int64() * 25L + 12L) / 24L).to_int() + delay
@@ -45,17 +50,22 @@ fn inject(
   source : String,
   stretched~ : Bool = false,
   mixed~ : Bool = false,
+  curved~ : Bool = false,
 ) -> String raise {
   let lines = []
   let mut count = 0
   for row in source.split("\n") {
     if row.split_once(" --> ") is Some((a, b)) {
       let second_rate = mixed && count >= 12
-      let shift = if (stretched && !mixed) || count < 12 { 2500 } else { 17500 }
+      let shift = if curved || (stretched && !mixed) || count < 12 {
+        2500
+      } else {
+        17500
+      }
       lines.push(
-        delayed(a, shift, stretched~, second_rate~) +
+        delayed(a, shift, stretched~, second_rate~, curved~) +
         " --> " +
-        delayed(b, shift, stretched~, second_rate~),
+        delayed(b, shift, stretched~, second_rate~, curved~),
       )
       count += 1
     } else {
@@ -105,6 +115,38 @@ async fn main {
   guard !@fs.exists(output) else {
     fail("choose a clean build directory; output exists")
   }
+  let curved = "_build/curve-" + target + ".srt"
+  let warped = "_build/warp-" + target + ".srt"
+  @fs.write_text(
+    curved,
+    inject(@fs.read_text(golden), curved=true),
+    create_mode=CreateNew,
+  )
+  defer @fs.remove(curved, allow_missing=true)
+  let warp = [
+    "align", r, curved, "-o", warped, "--warp", "--pin", "1:1", "--pin", "13:13",
+  ]
+  ignore(invoke(target, warp, 1))
+  let summary = invoke(target, [..warp, "--pin", "26:26"], 0)
+  defer @fs.remove(warped, allow_missing=true)
+  guard @json.parse(summary) is { "knots": Array(knots), .. } &&
+    knots.length() == 6 else {
+    fail("missing warp anchors")
+  }
+  let result = @fs.read_text(warped).split("\n").collect()
+  let original = @fs.read_text(golden).split("\n").collect()
+  assert_eq(result.length(), original.length())
+  let mut ordinal = 0
+  for i, line in original {
+    if line.contains(" --> ") {
+      ordinal += 1
+      if ordinal != 1 && ordinal != 13 && ordinal != 26 {
+        continue
+      }
+    }
+    assert_eq(result[i], line)
+  }
+  println("Sintel warp: three pinned cues restored exactly and text preserved")
   let split = "_build/split-" + target + ".srt"
   let grouped_out = "_build/grouped-" + target + ".srt"
   let divided = @fs.read_text(r).replace(

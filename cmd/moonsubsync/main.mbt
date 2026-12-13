@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -42,6 +42,7 @@ async fn load(path : String) -> @sync.Document {
 priv enum Correction {
   Translate(@sync.Plan)
   Scale(@sync.ClockPlan)
+  Warp(@sync.WarpPlan)
   Joint(@sync.JointPlan)
 }
 
@@ -95,6 +96,10 @@ async fn run(args : Array[String]) -> Int32 {
     _ => (args, 300000)
   }
   let (cmd, pins) = read_pins(cmd)
+  let (cmd, warp) = match cmd {
+    [.. rest, "--warp"] => (rest.to_owned(), true)
+    _ => (cmd, false)
+  }
   let (cmd, bridge) = match cmd {
     [.. rest, "--joint", "--bridge"] => (rest.to_owned() + ["--joint"], true)
     _ => (cmd, false)
@@ -105,8 +110,11 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
     _ => (cmd, false, false, false)
   }
-  if !joint && !pins.is_empty() {
-    raise Message("--pin requires --joint")
+  if warp && (joint || grouped || clock) {
+    raise Message("use --warp on its own with --pin pairs")
+  }
+  if !joint && !warp && !pins.is_empty() {
+    raise Message("--pin requires --joint or --warp")
   }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
@@ -125,6 +133,15 @@ async fn run(args : Array[String]) -> Int32 {
     )
     let report = plan.report()
     (ToJson::to_json(report), report.blockers, Joint(plan))
+  } else if warp {
+    let plan = @sync.fit_warp(
+      reference.track(),
+      target.track(),
+      pins~,
+      max_shift_ms=window,
+    )
+    let report = plan.report()
+    (ToJson::to_json(report), report.blockers, Warp(plan))
   } else if clock {
     let plan = @sync.fit_clock(
       reference.track(),
@@ -152,6 +169,7 @@ async fn run(args : Array[String]) -> Int32 {
     let result = match correction {
       Translate(plan) =>
         target.render(@sync.apply_alignment(plan, target.track()))
+      Warp(plan) => target.render_warp(plan)
       Scale(plan) => target.render_clock(plan)
       Joint(plan) => target.render_joint(plan)
     }

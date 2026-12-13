@@ -47,3 +47,8 @@ cue, remove English cue 5 in the gap test and repeat the edited reference
 17500 ms. These are controlled edits, not separately sourced translations.
 The synthetic chapter fixtures and exhaustive cost and timing checks are
 local tests.
+
+The warp exercise in the same script uses the credited Spanish track
+with an artificial delay of 2500 + round(t² / 50000000) milliseconds
+for each original timestamp t in milliseconds. The analytic and boundary
+fixtures for cubic interpolation are local tests.

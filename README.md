@@ -239,3 +239,27 @@ moon run --deny-warn scripts/e2e.mbtx -- native
 Use Node.js for JS and a system C toolchain for native. CI runs these checks
 on Linux, macOS and Windows. The library is licensed under
 [Apache-2.0](LICENSE). [Fixture credits and sources](THIRD_PARTY.md).
+
+## Calibrate a continuous variable-speed track
+
+For a known continuous passage, verify a few matching **whole cues** by
+ear. Pin the first and last target cues plus any interior matches. Both
+boundaries of each pair must correspond. Unpinned cues can differ in
+count or wording. CLI positions are one-based.
+
+```sh
+moon run cmd/moonsubsync --target wasm -- inspect examples/sintel/reference.srt examples/sintel/expected.srt --warp --pin 1:1 --pin 13:13 --pin 26:26
+```
+
+For export use `align REF TARGET -o NEW --warp --pin 1:1 ...`. In MoonBit,
+`fit_warp(reference, target, pins~)` uses zero-based cue indices.
+Inspect `plan.report().knots`, query `plan.project_ms(x)` within the anchor
+range, and call `document.render_warp(plan)` for checked SRT output.
+Projection is a diagnostic even when export is blocked. The shift limit
+applies to the projected target endpoints. A continuous cubic cannot
+recover an edit discontinuity. Check the audio between anchors.
+
+The example above is an identity control. Run
+`moon run scripts/e2e.mbtx -- wasm` to inject quadratic drift into all
+26 Spanish cues, restore three pinned pairs exactly and check that every
+non-timing line survives.
