@@ -46,7 +46,9 @@ priv struct JointSearch {
   t : Array[Span]
   window : Int32
   bridge : Bool
+  curve : Bool
   grid : PinGrid
+  required : Array[Int32]
   table : Array[Map[Int32, Array[Route]]]
   mut remaining : Int32
 }
@@ -96,7 +98,9 @@ fn JointSearch::explore(
   grouping : Int32,
   gap_at : Int32,
 ) -> Unit raise SyncError {
-  if i >= self.t.length() || j >= self.r.length() {
+  if i >= self.t.length() ||
+    j >= self.r.length() ||
+    self.r.length() - j < self.required[i] {
     return
   }
   if self.grid.rows[i] != self.grid.columns[j] {
@@ -114,6 +118,15 @@ fn JointSearch::explore(
       x.start_ms - times[0].start_ms,
     ) {
     return
+  }
+  if self.curve && !links.is_empty() {
+    let k = links.length() - 1
+    if !possible_delta(
+        y.start_ms - refs[k].end_ms,
+        x.start_ms - times[k].end_ms,
+      ) {
+      return
+    }
   }
   for (m, n) in [(1, 1), (1, 2), (2, 1)] {
     let r = if n == 1 {
@@ -155,35 +168,56 @@ fn JointSearch::explore(
     self.charge(links.length())
     let rate = best_rate(refs, times, 940000, 1060000)
     let votes = intercepts(refs, times, rate)
-    // Adding endpoints cannot make an infeasible prefix feasible.
-    if votes.width() <= 150000000L {
-      let clipped = (
-          rate == 940000 &&
-          intercepts(refs, times, rate - 1).width() < votes.width()
-        ) ||
-        (
-          rate == 1060000 &&
-          intercepts(refs, times, rate + 1).width() < votes.width()
-        )
-      if !clipped &&
-        (gap_at < 0 || links.length() >= gap_at + 2) &&
+    // A failed affine prefix may still extend to a supported curve.
+    if self.curve || votes.width() <= 150000000L {
+      if (gap_at < 0 || links.length() >= gap_at + 2) &&
         links.length() >= 4 &&
         t.end_ms - times[0].start_ms >= 10000 {
-        let offset = votes.low + votes.width() / 2L
-        let residual = rounded_ms(votes.high - offset)
-        let dest = self.cell(i + m, j + n)
-        for p in prefix {
-          let cost = p.cost + 1200 + penalty + 4 * residual
-          if dest.length() == 2 && dest[1].cost <= cost {
-            continue
+        let clipped = (
+            rate == 940000 &&
+            intercepts(refs, times, rate - 1).width() < votes.width()
+          ) ||
+          (
+            rate == 1060000 &&
+            intercepts(refs, times, rate + 1).width() < votes.width()
+          )
+        let affine = if !clipped && votes.width() <= 150000000L {
+          let offset = votes.low + votes.width() / 2L
+          Some(SectionFit::{
+            rate,
+            offset,
+            error_ms: rounded_ms(votes.high - offset),
+            curved: false,
+          })
+        } else {
+          None
+        }
+        let chosen = if self.curve {
+          self.charge(links.length())
+          automatic_fit(affine, refs, times, links)
+        } else {
+          affine
+        }
+        if chosen is Some(fit) {
+          let dest = self.cell(i + m, j + n)
+          for p in prefix {
+            let cost = p.cost + penalty + fit.price()
+            if dest.length() == 2 && dest[1].cost <= cost {
+              continue
+            }
+            let section = JointSection::{
+              links: links.copy(),
+              rate_ppm: fit.rate,
+              offset_ticks: fit.offset,
+              max_error_ms: fit.error_ms,
+              knots: if fit.curved {
+                section_knots(links, self.r, self.t)
+              } else {
+                []
+              },
+            }
+            retain(dest, { cost, previous: Some(p), section: Some(section), })
           }
-          let section = JointSection::{
-            links: links.copy(),
-            rate_ppm: rate,
-            offset_ticks: offset,
-            max_error_ms: residual,
-          }
-          retain(dest, { cost, previous: Some(p), section: Some(section), })
         }
       }
       self.explore(prefix, i + m, j + n, links, refs, times, penalty, gap_at)
@@ -231,15 +265,29 @@ fn search_joint(
   window : Int32,
   bridge : Bool,
   grid : PinGrid,
+  curve : Bool,
 ) -> Array[Route] raise SyncError {
-  if !bridge && forced_diagonal(r, t, window, grid) is Some(routes) {
+  if !bridge && forced_diagonal(r, t, window, grid, curve) is Some(routes) {
     return routes
   }
+  // Lower bound on reference consumption. Even an ideal suffix must
+  // spend one reference per target group, except when bridging is allowed.
+  let required = Array::make(t.length() + 1, 0)
+  if !bridge {
+    for i = t.length() - 1; i >= 0; i = i - 1 {
+      required[i] = 1 + required[i + 1]
+      if joined(t, i) is Some(_) {
+        required[i] = required[i].min(1 + required[i + 2])
+      }
+    }
+  }
   let search = JointSearch::{
+    required,
     r,
     t,
     window,
     bridge,
+    curve,
     grid,
     remaining: 8000000,
     table: Array::makei(t.length() + 1, _ => Map([])),
@@ -262,7 +310,9 @@ fn search_joint(
     let mut pos = 0
     let prefix = []
     for j = first.max(ends[0])
-        j < r.length() && r[j].start_ms <= x.start_ms + window
+        j < r.length() &&
+       r.length() - j >= required[i] &&
+       r[j].start_ms <= x.start_ms + window
         j = j + 1 {
       while pos < ends.length() && ends[pos] <= j {
         for path in row[ends[pos]] {

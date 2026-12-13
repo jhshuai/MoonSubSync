@@ -9,6 +9,15 @@ import {
 ----
 
 ///|
+fn millis(time : StringView) -> Int32 raise {
+  let h = @string.parse_int(time[:2], radix=10)
+  let m = @string.parse_int(time[3:5], radix=10)
+  let s = @string.parse_int(time[6:8], radix=10)
+  let ms = @string.parse_int(time[9:], radix=10)
+  ((h * 60 + m) * 60 + s) * 1000 + ms
+}
+
+///|
 /// Independent fixture builder for the official timestamps.
 fn delayed(
   time : StringView,
@@ -17,11 +26,7 @@ fn delayed(
   second_rate~ : Bool = false,
   curved~ : Bool = false,
 ) -> String raise {
-  let h = @string.parse_int(time[:2], radix=10)
-  let m = @string.parse_int(time[3:5], radix=10)
-  let s = @string.parse_int(time[6:8], radix=10)
-  let ms = @string.parse_int(time[9:], radix=10)
-  let raw = ((h * 60 + m) * 60 + s) * 1000 + ms
+  let raw = millis(time)
   let n = if curved {
     raw +
     ((raw.to_int64() * raw.to_int64() + 25000000L) / 50000000L).to_int() +
@@ -155,6 +160,48 @@ async fn main {
   )
   @fs.write_text(split, divided, create_mode=CreateNew)
   defer @fs.remove(split, allow_missing=true)
+  let auto_out = "_build/automatic-" + target + ".srt"
+  let auto = invoke(
+    target,
+    ["align", split, curved, "-o", auto_out, "--joint", "--curve"],
+    0,
+  )
+  defer @fs.remove(auto_out, allow_missing=true)
+  guard @json.parse(auto)
+    is {
+      "sections": Array(
+        [
+          {
+            "knots": Array(points),
+            "links": Array([{ "reference_count": Number(2, ..), .. }, ..]),
+            ..
+          },
+        ],
+      ),
+      ..
+    } &&
+    points.length() > 2 else {
+    fail("unexpected curve: " + auto)
+  }
+  let aligned = @fs.read_text(auto_out).split("\n").collect()
+  assert_eq(aligned.length(), original.length())
+  let mut worst = 0
+  for i, line in original {
+    if line.split_once(" --> ") is Some((a, b)) {
+      guard aligned[i].split_once(" --> ") is Some((u, v)) else {
+        fail("lost timing line")
+      }
+      worst = worst
+        .max((millis(a) - millis(u)).abs())
+        .max((millis(b) - millis(v)).abs())
+    } else {
+      assert_eq(line, aligned[i])
+    }
+  }
+  println(
+    "Sintel automatic: quadratic drift and reference split, maximum endpoint error \{worst} ms",
+  )
+  assert_true(worst <= 5)
   let mixed = "_build/mixed-" + target + ".srt"
   let mixed_out = "_build/mixed-out-" + target + ".srt"
   @fs.write_text(

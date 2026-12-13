@@ -1,6 +1,6 @@
 ///|
 /// A target cue without a direct match. Ranges are inclusive extremal
-/// projections over all feasible clocks for this grouping and section.
+/// projections for affine clocks, conservative speed bounds for curves.
 #derive(Eq, ToJson)
 pub struct Interpolation {
   target : Int32
@@ -57,8 +57,35 @@ fn interpolations(
   let estimates = []
   for part in parts {
     let mut next = part.links[0].target
-    for link in part.links {
+    for index, link in part.links {
       if next < link.target {
+        if !part.knots.is_empty() {
+          let left = part.links[index - 1]
+          let a = r[left.reference + left.reference_count - 1].end_ms
+          let b = r[link.reference].start_ms
+          let x = t[next - 1].end_ms
+          let y = t[link.target].start_ms
+          fn bounds(z : Int32) -> (Int32, Int32) {
+            let before = (z - x).to_int64()
+            let after = (y - z).to_int64()
+            let lo = (a - 75 + rounded_ms(before * 940000L)).max(
+              b - 75 - rounded_ms(after * 1060000L),
+            )
+            let hi = (a + 75 + rounded_ms(before * 1060000L)).min(
+              b + 75 - rounded_ms(after * 940000L),
+            )
+            (lo.max(0), hi.min(359999999))
+          }
+          for i = next; i < link.target; i = i + 1 {
+            estimates.push(Interpolation::{
+              target: i,
+              start_range_ms: bounds(t[i].start_ms),
+              end_range_ms: bounds(t[i].end_ms),
+            })
+          }
+          next = link.target + link.target_count
+          continue
+        }
         let refs = part.links.map(a => {
           envelope_at(r, a.reference, a.reference_count)
         })

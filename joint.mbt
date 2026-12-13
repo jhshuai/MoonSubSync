@@ -10,9 +10,11 @@ pub struct JointLink {
 }
 
 ///|
-/// A continuous affine section. Offset units are millionths of a millisecond.
+/// Empty knots mean an affine clock. Otherwise use the knots for projection.
+/// The rate and offset describe the initial tangent in ppm and microticks.
 #derive(Eq, ToJson)
 pub struct JointSection {
+  knots : Array[Knot]
   links : Array[JointLink]
   rate_ppm : Int32
   offset_ticks : Int64
@@ -42,7 +44,11 @@ pub struct JointPlan {
 
 ///|
 fn copy_sections(parts : Array[JointSection]) -> Array[JointSection] {
-  parts.map(part => JointSection::{ ..part, links: part.links.copy(), })
+  parts.map(part => JointSection::{
+    ..part,
+    knots: part.knots.copy(),
+    links: part.links.copy(),
+  })
 }
 
 ///|
@@ -100,10 +106,16 @@ fn joint_project(
     let last = part.links[part.links.length() - 1]
     for i = part.links[0].target; i < last.target + last.target_count; i = i + 1 {
       let t = input[i]
-      let start_ms = rounded_ms(
-        t.start_ms.to_int64() * rate + part.offset_ticks,
-      )
-      let end_ms = rounded_ms(t.end_ms.to_int64() * rate + part.offset_ticks)
+      let start_ms = if part.knots.is_empty() {
+        rounded_ms(t.start_ms.to_int64() * rate + part.offset_ticks)
+      } else {
+        cubic_at(part.knots, t.start_ms)
+      }
+      let end_ms = if part.knots.is_empty() {
+        rounded_ms(t.end_ms.to_int64() * rate + part.offset_ticks)
+      } else {
+        cubic_at(part.knots, t.end_ms)
+      }
       if start_ms < previous || end_ms <= start_ms || end_ms > 359999999 {
         blockers.push(
           "cue \{i+1}: invalid interval after scaling or overlap across an edit",
@@ -139,6 +151,7 @@ pub fn align_joint(
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
   bridge~ : Bool = false,
+  curve~ : Bool = false,
   pins~ : Array[CuePin] = [],
 ) -> JointPlan raise SyncError {
   validate(reference, "reference")
@@ -147,7 +160,9 @@ pub fn align_joint(
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
   let grid = pin_grid(pins, reference.length(), target.length())
-  let routes = search_joint(reference, target, max_shift_ms, bridge, grid)
+  let routes = search_joint(
+    reference, target, max_shift_ms, bridge, grid, curve,
+  )
   let alternate_sections = if routes.length() > 1 {
     routes[1].trace()
   } else {

@@ -41,7 +41,8 @@ fn upper_at(lines : Array[VoteLine], p : Int64) -> Int64 {
 }
 
 ///|
-priv struct DiagonalFit {
+priv struct SectionFit {
+  curved : Bool
   rate : Int32
   offset : Int64
   error_ms : Int32
@@ -54,7 +55,7 @@ fn scan_diagonal(
   r : Array[Span],
   t : Array[Span],
   reverse : Bool,
-) -> Array[DiagonalFit?] {
+) -> Array[SectionFit?] {
   let high = []
   let low = []
   let sign = if reverse { -1L } else { 1L }
@@ -75,7 +76,7 @@ fn scan_diagonal(
     }
   }
   let n = t.length()
-  let out : Array[DiagonalFit?] = Array::make(n + 1, None)
+  let out : Array[SectionFit?] = Array::make(n + 1, None)
   for k in 0..<n {
     let i = if reverse { n - 1 - k } else { k }
     if reverse {
@@ -110,6 +111,7 @@ fn scan_diagonal(
     }
     let offset = votes.low + votes.width() / 2L
     out[if reverse { i } else { i + 1 }] = Some({
+      curved: false,
       rate: lo,
       offset,
       error_ms: rounded_ms(votes.high - offset),
@@ -120,10 +122,12 @@ fn scan_diagonal(
 
 ///|
 fn diagonal_edge(
+  r : Array[Span],
+  t : Array[Span],
   parent : Route,
   start : Int32,
   end : Int32,
-  fit : DiagonalFit,
+  fit : SectionFit,
 ) -> Route {
   let links = Array::makei(end - start, k => JointLink::{
     target: k + start,
@@ -133,6 +137,11 @@ fn diagonal_edge(
   })
   let section = JointSection::{
     links,
+    knots: if fit.curved {
+      section_knots(links, r, t)
+    } else {
+      []
+    },
     rate_ppm: fit.rate,
     offset_ticks: fit.offset,
     max_error_ms: fit.error_ms,
@@ -140,7 +149,7 @@ fn diagonal_edge(
   {
     previous: Some(parent),
     section: Some(section),
-    cost: parent.cost + 1200 + 4 * fit.error_ms,
+    cost: parent.cost + fit.price(),
   }
 }
 
@@ -153,6 +162,7 @@ fn forced_diagonal(
   t : Array[Span],
   window : Int32,
   grid : PinGrid,
+  curve : Bool,
 ) -> Array[Route]? {
   let n = t.length()
   if n != r.length() {
@@ -188,13 +198,19 @@ fn forced_diagonal(
     let a = r[start:end].to_owned()
     let b = t[start:end].to_owned()
     let left = scan_diagonal(a, b, false)
+    if curve {
+      scan_curves(a, b, start, false, left)
+    }
     guard left[end - start] is Some(whole) else { return None }
     let right = scan_diagonal(a, b, true)
+    if curve {
+      scan_curves(a, b, start, true, right)
+    }
     let mut split = None
-    let mut best = 3001
+    let mut best = 3401
     for k in 4..<(end - start - 3) {
       if left[k] is Some(l) && right[k] is Some(h) {
-        let cost = 2400 + 4 * (l.error_ms + h.error_ms)
+        let cost = l.price() + h.price()
         if cost < best {
           best = cost
           split = Some((start + k, l, h))
@@ -206,10 +222,12 @@ fn forced_diagonal(
     if split is None && end - start >= 12 {
       return None
     }
-    other = other.map(p => diagonal_edge(p, start, end, whole))
+    other = other.map(p => diagonal_edge(r, t, p, start, end, whole))
     if split is Some((k, l, h)) {
       let candidate = diagonal_edge(
-        diagonal_edge(winner, start, k, l),
+        r,
+        t,
+        diagonal_edge(r, t, winner, start, k, l),
         k,
         end,
         h,
@@ -218,7 +236,7 @@ fn forced_diagonal(
         other = Some(candidate)
       }
     }
-    winner = diagonal_edge(winner, start, end, whole)
+    winner = diagonal_edge(r, t, winner, start, end, whole)
     start = end
   }
   match other {

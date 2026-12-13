@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -100,6 +100,12 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--warp"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
+  let (cmd, curve) = match cmd {
+    [.. rest, "--joint", "--curve", "--bridge"] =>
+      (rest.to_owned() + ["--joint", "--bridge"], true)
+    [.. rest, "--joint", "--curve"] => (rest.to_owned() + ["--joint"], true)
+    _ => (cmd, false)
+  }
   let (cmd, bridge) = match cmd {
     [.. rest, "--joint", "--bridge"] => (rest.to_owned() + ["--joint"], true)
     _ => (cmd, false)
@@ -129,6 +135,7 @@ async fn run(args : Array[String]) -> Int32 {
       target.track(),
       max_shift_ms=window,
       bridge~,
+      curve~,
       pins~,
     )
     let report = plan.report()

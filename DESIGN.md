@@ -146,8 +146,8 @@ The joint mode searches entire explanations, without first committing to
 a pairing under a translation-only or equal-count model. From a reachable
 target boundary, try every ordered reference start. Enumerate 1:1, 1:2
 and 2:1 extensions, using the same 400 ms internal gap limit as grouped
-mode. Each link start must be inside the requested shift window. Prune
-a prefix only if the duration or relative start displacement is impossible
+mode. Each link start must be inside the requested shift window. In affine mode prune
+a timing prefix if the duration or relative start displacement is impossible
 at any supported rate, or the smallest intercept spread already exceeds
 150 ms. Adding observations cannot restore feasibility.
 
@@ -188,7 +188,7 @@ remove dominated lines at the tail. Binary search for the active line at
 each trial ppm gives O(n log n log 120001) time and O(n) space.
 Reversing both coordinates allows the same scan on suffixes.
 
-Each admissible whole block costs at most 1500. Any admissible two-way
+In affine mode each admissible whole block costs at most 1500. Any admissible two-way
 split costs 2400–3000, below the 3600 minimum for three sections. Thus
 the runner-up replaces exactly one block with its cheapest split. Fall
 back to general search when a whole block fails or clipping could hide
@@ -257,3 +257,39 @@ each interpolation rounds to the nearest internal unit. Convert to
 integer milliseconds at the end and check every projected interval.
 Complexity is O(p log p + n log p) for p pins and n cues. No times are
 inferred outside the outer anchors.
+
+## Selecting a curve during joint search
+
+With curve search enabled a failed affine prefix can still extend.
+Keep the start, duration and inter-group gap tests derived from the
+speed bounds and the two endpoint errors. Without bridges, a backward
+pass computes the minimum number of target groups remaining by considering
+one cue or an eligible pair. Each needs at least one reference. Discard
+starts without that many reference cues left.
+
+Use the first start, the last end and internal starts whose zero-based
+target index is divisible by four. Interior controls require at least
+two groups on the left and two including themselves on the right.
+Require eight groups and at least one interior control. Each tangent is
+the corresponding ratio of outer group durations rounded to ppm. The
+same derivative certificate as anchored mode applies. Every matched
+start and end, including those held out of the control set, must fit
+within 75 ms before conversion to millisecond timestamps. Grouping
+changes which controls exist and how their speeds are measured.
+
+Charge 200 additional points per curved section and break model ties
+in favor of affine. This heuristic prefers a curve only when the
+affine clock fails or the improvement exceeds 50 rounded milliseconds.
+Rank distinct groupings, gaps and cuts after model selection. The
+runner-up does not count a second model for the same correspondence.
+For missing cues, intersect the forward and backward speed cones from
+the adjacent matched endpoints with 75 ms slack. These bounds need
+not be tight for the selected cubic.
+
+For forced diagonals, scan prefixes and suffixes with the same controls.
+When an interior knot enters the scan, freeze the completed interval.
+Only the boundary interval changes on the next extension. Each such
+interval spans a bounded number of groups, giving linear extra work.
+A whole block costs at most 1700 and a split at most 3400, preserving
+the two-section bound. Compare incremental scores with direct fits for
+both directions, all four index phases and perturbed endpoints.

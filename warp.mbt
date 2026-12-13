@@ -77,8 +77,11 @@ fn cubic_at(knots : Array[Knot], x : Int32) -> Int32 {
       hi = mid
     }
   }
-  let a = knots[lo]
-  let b = knots[hi]
+  ((cubic_units(knots[lo], knots[hi], x) + 1500000L) / 3000000L).to_int()
+}
+
+///|
+fn cubic_units(a : Knot, b : Knot, x : Int32) -> Int64 {
   let width = (b.target_ms - a.target_ms).to_int64()
   let elapsed = (x - a.target_ms).to_int64()
   fn mix(u : Int64, v : Int64) -> Int64 {
@@ -90,8 +93,7 @@ fn cubic_at(knots : Array[Knot], x : Int32) -> Int32 {
   let s = b.reference_ms.to_int64() * 3000000L
   let r = s - b.rate_ppm.to_int64() * width
   let mid = mix(q, r)
-  let value = mix(mix(mix(p, q), mid), mix(mid, mix(r, s)))
-  ((value + 1500000L) / 3000000L).to_int()
+  mix(mix(mix(p, q), mid), mix(mid, mix(r, s)))
 }
 
 ///|

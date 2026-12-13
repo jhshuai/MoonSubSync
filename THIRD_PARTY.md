@@ -52,3 +52,6 @@ The warp exercise in the same script uses the credited Spanish track
 with an artificial delay of 2500 + round(t² / 50000000) milliseconds
 for each original timestamp t in milliseconds. The analytic and boundary
 fixtures for cubic interpolation are local tests.
+The automatic curve test combines that delay with the split English
+reference described above. Long-track ramps, repeated passages and
+timing perturbations in the MoonBit tests are generated locally.

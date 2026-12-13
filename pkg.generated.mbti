@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, pins? : Array[CuePin]) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, curve? : Bool, pins? : Array[CuePin]) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
@@ -108,6 +108,7 @@ pub struct JointReport {
 
 #derive(Eq, @json.ToJson)
 pub struct JointSection {
+  knots : Array[Knot]
   links : Array[JointLink]
   rate_ppm : Int32
   offset_ticks : Int64

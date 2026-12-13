@@ -3,7 +3,9 @@
 Repair a mistimed translation using a reference subtitle track. MoonSubSync
 matches **timing patterns**, so the two tracks can use different languages.
 It can infer several offsets when an intro or an intermission changes the
-timing halfway through a film.
+timing halfway through a film. For smooth speed changes, try
+[`--joint --curve`](#joint-search-with-continuous-drift) or use
+[verified anchors](#calibrate-a-continuous-variable-speed-track).
 
 Use it for tracks with similar cue boundaries. A different script with a
 similar rhythm can still match. Review the inferred anchors before delivery.
@@ -263,3 +265,27 @@ The example above is an identity control. Run
 `moon run scripts/e2e.mbtx -- wasm` to inject quadratic drift into all
 26 Spanish cues, restore three pinned pairs exactly and check that every
 non-timing line survives.
+
+## Joint search with continuous drift
+
+Use `inspect REF TARGET --joint --curve` or
+`align REF TARGET -o NEW --joint --curve`. Optional flags follow in
+order, e.g. `--joint --curve --bridge --pin 1:1 --max-shift-ms 20000`.
+In MoonBit call `align_joint(reference, target, curve=true)`.
+
+Each candidate grouping and cut competes with its best supported clock.
+An empty `knots` array indicates an affine section. For a curved section,
+inspect the ordered knots and their local speeds. The scalar rate and
+offset are its initial tangent only. Curves require at least eight
+matched groups, one interior control and ten seconds. Noisy control
+durations or abrupt speed changes may require reviewing the cut or
+using verified pairs. For a bridged curve, the reported ranges are
+conservative bounds from neighboring endpoints and the speed limit.
+
+Run `moon run scripts/e2e.mbtx -- wasm` to align the deliberately
+split English reference with the Spanish track under quadratic drift.
+This example checks all 52 endpoints against the original track with
+a 5 ms regression threshold and checks the non-timing lines exactly.
+The solver's general fit limit remains 75 ms. The synthetic long-track
+tests also exercise 10000 accelerating cues and a separate 1200-cue
+sequence with 60 speed ramps, edits and split reference cues.
