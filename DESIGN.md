@@ -84,6 +84,22 @@ the certificate ineffective. The 60000 retained-pair limit still applies.
 The full-graph differential test compares winning anchors and rival witnesses
 on 48 tracks, including repeated durations, cuts and unequal lengths.
 
+## Split and joined cues
+
+In grouped mode, the search adds 1:2 and 2:1 spans. The duration of the
+two-cue side includes its gap (at most 400 ms). The joined span must pass
+the same duration test and pays 150 points to prefer simpler explanations.
+No text is concatenated. The two target cues, when present, move together.
+
+The sweep sorts query and publication events separately. A state is
+available only when its entire target range ends before or exactly at the
+next range's start. The reference index records the trailing boundary and
+queries the leading one. Mirroring the boundaries enforces the same rules
+for the backward sweep. The pruning bound deducts the extra consumed cue
+from the available suffix. The original one-to-one witnesses remain
+feasible. A second exhaustive oracle checks the best and rival scores
+on 70 small variable-width cases.
+
 ## Evidence and application
 
 Trace parent pointers from the best end. For every pair outside the winning
@@ -109,6 +125,6 @@ rival score and the reconstructed path independently of both Fenwick axes.
 First demonstrate a known two-part delay on public Sintel timings, compare
 against the unmodified target and check ties and omissions against small
 exhaustive cases. All verification must run without a private service.
-Later explore split and joined cues, bounded affine drift, and external
+Later explore bounded affine drift and external
 speech activity tracks. Each needs independent reference data and regression
 checks before it can participate in automatic correction.

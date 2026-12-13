@@ -98,6 +98,18 @@ fn ceiling(i : Int32, j : Int32, t : Int32, r : Int32, reward : Int32) -> Int32 
 }
 
 ///|
+/// Combine adjacent spans only for matching. Their gap is part of the
+/// observed envelope and stays unmodified in the output document.
+fn joined(track : Array[Span], at : Int32) -> Span? {
+  let next = at + 1
+  if next >= track.length() || track[next].start_ms - track[at].end_ms > 400 {
+    None
+  } else {
+    Some({ start_ms: track[at].start_ms, end_ms: track[next].end_ms, })
+  }
+}
+
+///|
 /// Scan once to establish a witness, then again to materialize just the
 /// pairs that could affect either reported optimum. Both scans use the
 /// same admissibility predicate. Strict inequality preserves all ties.
@@ -105,9 +117,11 @@ fn pairs(
   reference : Array[Span],
   target : Array[Span],
   window : Int32,
+  grouped : Bool,
 ) -> (Array[Anchor], Int32) raise SyncError {
   let base = baseline(reference, target, window)
   let nodes = []
+  let variants = if grouped { 3 } else { 1 }
   let mut floor = 0
   let mut candidates = 0
   for pass in 0..<2 {
@@ -130,21 +144,53 @@ fn pairs(
             "time window covers more than 4000000 pairs; narrow max_shift_ms or split chapters",
           )
         }
-        let reward = pair_reward(other, cue)
-        if reward == 0 {
-          continue
-        }
-        if pass == 0 {
-          candidates += 1
-          floor = floor.max(base.certificate(i, j, reward))
-        } else if ceiling(i, j, target.length(), reference.length(), reward) >=
-          floor {
-          if nodes.length() >= 60000 {
-            raise LimitExceeded(
-              "more than 60000 candidates remain after exact pruning; narrow max_shift_ms or split chapters",
-            )
+        for kind in 0..<variants {
+          let reward = match kind {
+            0 => pair_reward(other, cue)
+            1 =>
+              match joined(reference, j) {
+                None => continue
+                Some(b) => pair_reward(b, cue) - 150
+              }
+            _ =>
+              match joined(target, i) {
+                None => continue
+                Some(b) => pair_reward(other, b) - 150
+              }
           }
-          nodes.push({ target: i, reference: j, shift_ms: shift, reward, })
+          if reward <= 0 {
+            continue
+          }
+          let target_count = if kind == 2 { 2 } else { 1 }
+          let reference_count = if kind == 1 { 2 } else { 1 }
+          if pass == 0 {
+            candidates += 1
+            // The certificate only needs ordinary pairs as witnesses.
+            if kind == 0 {
+              floor = floor.max(base.certificate(i, j, reward))
+            }
+          } else if ceiling(
+              i,
+              j,
+              target.length() + 1 - target_count,
+              reference.length() + 1 - reference_count,
+              reward,
+            ) >=
+            floor {
+            if nodes.length() >= 60000 {
+              raise LimitExceeded(
+                "more than 60000 candidates remain after exact pruning; narrow max_shift_ms or split chapters",
+              )
+            }
+            nodes.push({
+              target: i,
+              reference: j,
+              target_count,
+              reference_count,
+              shift_ms: shift,
+              reward,
+            })
+          }
         }
       }
     }

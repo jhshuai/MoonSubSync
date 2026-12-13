@@ -37,8 +37,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -86,9 +86,24 @@ and [algorithm and scenarios](DESIGN.md).
   allows 8 MiB per file. The parser caps text at 8 Mi UTF-16 units and
   200000 split lines. Bare CR, NUL, timing settings, arrows in body text
   and missing cue separators are rejected.
-* One-to-one, order-preserving pairing. Missing reference-only cues are
+* One-to-one, order-preserving pairing by default. Missing reference-only cues are
   reported. Any unpaired target cue blocks automatic export. No speech
   recognition, automatic drift scaling, overlapping dialogue or video input.
+
+## Different line breaks across languages
+
+If one translation uses two adjacent cues for a single line of dialogue,
+run `inspect reference.srt translation.srt --grouped`. Use the same flag
+after the output path with `align`. The library equivalent is
+`@sync.align_tracks(reference, target, grouped=true)`.
+
+Each report anchor gives the starting indices and `target_count` and
+`reference_count`. A grouped anchor consumes two consecutive cues on one
+side and one on the other. Their internal pause must be at most 400 ms.
+The output preserves both texts, durations and the pause. An anchor counts
+once toward segment support. Neither side can use the same cue twice.
+The end-to-end test divides the first English Sintel cue into two and still
+restores all 26 Spanish cues byte for byte.
 
 ## Long tracks
 

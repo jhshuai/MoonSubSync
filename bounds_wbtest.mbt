@@ -27,6 +27,8 @@ test "exact pruning preserves both paths across repeats, cuts and missing rows" 
         if reward > 0 {
           all.push({
             target: i,
+            target_count: 1,
+            reference_count: 1,
             reference: j,
             reward,
             shift_ms: b.start_ms - a.start_ms,

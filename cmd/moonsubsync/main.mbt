@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -53,6 +53,10 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
+  let (cmd, grouped) = match cmd {
+    [.. rest, "--grouped"] => (rest.to_owned(), true)
+    _ => (cmd, false)
+  }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
     ["align", r, t, "-o", output] => (r, t, Some(output))
@@ -64,6 +68,7 @@ async fn run(args : Array[String]) -> Int32 {
     reference.track(),
     target.track(),
     max_shift_ms=window,
+    grouped~,
   )
   let report = plan.report()
   @stdio.stdout.text.write(ToJson::to_json(report).stringify() + "\n")

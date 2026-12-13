@@ -106,7 +106,7 @@ fn rank(a : Anchor, size : Int32, backwards : Bool) -> Int32 {
   if backwards {
     size - a.reference
   } else {
-    a.reference + 1
+    a.reference + a.reference_count
   }
 }
 
@@ -128,35 +128,55 @@ fn make_frontier(
 }
 
 ///|
-/// Delay *all* insertions for a target row until its queries are done.
-/// Querying rank-1 also excludes reusing the same reference cue.
+/// Query at the leading boundary and publish at the trailing boundary.
+/// A two-cue observation cannot be reused as a predecessor halfway through.
+/// Mirroring both axes computes suffix scores with identical constraints.
 fn sweep(nodes : Array[Anchor], size : Int32, backwards : Bool) -> Array[Peak] {
   let tree = make_frontier(nodes, size, backwards)
   let n = nodes.length()
   let paths = Array::make(n, absent)
-  let step = if backwards { -1 } else { 1 }
-  let mut row = if backwards { n - 1 } else { 0 }
-  while row >= 0 && row < n {
-    let mut next = row
-    while next >= 0 && next < n && nodes[next].target == nodes[row].target {
-      let a = nodes[next]
-      let mut prev = absent
-      for k = rank(a, size, backwards) - 1; k > 0; k = k - (k & -k) {
-        prev = better(prev, tree[k].query(a.shift_ms))
-      }
-      if prev.id < 0 || prev.score <= 0 {
-        prev = absent
-      }
-      paths[next] = translate(prev, a.reward)
-      next += step
+  let order = Array::makei(n, i => i)
+  let publish = order.copy()
+  fn begin(a : Anchor) -> Int32 {
+    if backwards {
+      -a.target - a.target_count
+    } else {
+      a.target
     }
-    for id = row; id != next; id = id + step {
-      let a = nodes[id]
-      for k = rank(a, size, backwards); k <= size; k = k + (k & -k) {
-        tree[k].add(a.shift_ms, { score: paths[id].score, id, })
-      }
+  }
+  fn finish(a : Anchor) -> Int32 {
+    if backwards {
+      -a.target
+    } else {
+      a.target + a.target_count
     }
-    row = next
+  }
+  order.sort_by_key(id => begin(nodes[id]))
+  publish.sort_by_key(id => finish(nodes[id]))
+  let mut ready = 0
+  for current in order {
+    let a = nodes[current]
+    while ready < n && finish(nodes[publish[ready]]) <= begin(a) {
+      let id = publish[ready]
+      let p = nodes[id]
+      for k = rank(p, size, backwards); k <= size; k = k + (k & -k) {
+        tree[k].add(p.shift_ms, { score: paths[id].score, id, })
+      }
+      ready += 1
+    }
+    let before = if backwards {
+      size - a.reference - a.reference_count
+    } else {
+      a.reference
+    }
+    let mut prev = absent
+    for k = before; k > 0; k = k - (k & -k) {
+      prev = better(prev, tree[k].query(a.shift_ms))
+    }
+    if prev.id < 0 || prev.score <= 0 {
+      prev = absent
+    }
+    paths[current] = translate(prev, a.reward)
   }
   paths
 }

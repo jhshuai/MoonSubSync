@@ -40,7 +40,7 @@ fn fit(anchors : Array[Anchor], first : Int32, end : Int32) -> Segment {
   let late = offsets[n - 1] - shift
   {
     first: anchors[first].target,
-    last: anchors[end - 1].target,
+    last: anchors[end - 1].target + anchors[end - 1].target_count - 1,
     shift_ms: shift,
     support: n,
     max_residual_ms: if early > late {
@@ -66,7 +66,22 @@ fn split_segments(anchors : Array[Anchor]) -> Array[Segment] {
 }
 
 ///|
-fn missing(size : Int32, matched : Array[Int32]) -> Array[Int32] {
+fn missing(
+  size : Int32,
+  anchors : Array[Anchor],
+  target : Bool,
+) -> Array[Int32] {
+  let matched = []
+  for a in anchors {
+    let (start, count) = if target {
+      (a.target, a.target_count)
+    } else {
+      (a.reference, a.reference_count)
+    }
+    for i in 0..<count {
+      matched.push(start + i)
+    }
+  }
   let gaps = []
   let mut j = 0
   for i in 0..<size {
@@ -116,6 +131,7 @@ fn project(
 
 ///|
 /// Infer piecewise translations without comparing text or relying on cue IDs.
+/// Enable grouped matching to permit a single cue opposite two adjacent cues.
 /// The default search window is five minutes in either direction.
 ///
 /// ```mbt check
@@ -134,20 +150,18 @@ pub fn align_tracks(
   reference : Array[Span],
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
+  grouped~ : Bool = false,
 ) -> Plan raise SyncError {
   validate(reference, "reference")
   validate(target, "target")
   if max_shift_ms < 0 || max_shift_ms > 359999999 {
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
-  let (nodes, candidates) = pairs(reference, target, max_shift_ms)
+  let (nodes, candidates) = pairs(reference, target, max_shift_ms, grouped)
   let (anchors, score, rival) = solve(nodes, reference.length())
   let segments = split_segments(anchors)
-  let unmatched_target = missing(target.length(), anchors.map(a => a.target))
-  let unmatched_reference = missing(
-    reference.length(),
-    anchors.map(a => a.reference),
-  )
+  let unmatched_target = missing(target.length(), anchors, true)
+  let unmatched_reference = missing(reference.length(), anchors, false)
   let blockers = []
   if !unmatched_target.is_empty() {
     blockers.push(

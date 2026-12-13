@@ -84,6 +84,25 @@ async fn main {
   guard !@fs.exists(output) else {
     fail("choose a clean build directory; output exists")
   }
+  let split = "_build/split-" + target + ".srt"
+  let grouped_out = "_build/grouped-" + target + ".srt"
+  let divided = @fs.read_text(r).replace(
+    old="00:01:47,250 --> 00:01:50,500",
+    new="00:01:47,250 --> 00:01:48,750\nFirst part\n\n101\n00:01:48,850 --> 00:01:50,500",
+  )
+  @fs.write_text(split, divided, create_mode=CreateNew)
+  defer @fs.remove(split, allow_missing=true)
+  let grouped = invoke(
+    target,
+    ["align", split, t, "-o", grouped_out, "--grouped"],
+    0,
+  )
+  defer @fs.remove(grouped_out, allow_missing=true)
+  guard @json.parse(grouped)
+    is { "anchors": Array([{ "reference_count": Number(2, ..), .. }, ..]), .. } else {
+    fail("split reference not matched")
+  }
+  assert_eq(@fs.read_binary(grouped_out), @fs.read_binary(golden))
   let args = ["align", r, t, "-o", output]
   let blocked = invoke(target, args + ["--max-shift-ms", "0"], 2)
   guard @json.parse(blocked) is { "blockers": Array([_, ..]), .. } else {

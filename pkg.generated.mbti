@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32) -> Plan raise SyncError
+pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
 pub fn apply_alignment(Plan, Array[Span]) -> Array[Span] raise SyncError
 
@@ -28,6 +28,8 @@ pub impl Show for SyncError
 pub struct Anchor {
   target : Int32
   reference : Int32
+  target_count : Int32
+  reference_count : Int32
   shift_ms : Int32
   reward : Int32
 }

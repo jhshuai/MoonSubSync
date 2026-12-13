@@ -12,6 +12,8 @@ pub(all) struct Span {
 pub struct Anchor {
   target : Int32
   reference : Int32
+  target_count : Int32
+  reference_count : Int32
   shift_ms : Int32
   reward : Int32
 }
