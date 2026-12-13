@@ -140,11 +140,43 @@ lengths, ordering, timestamp bounds and the requested correction limit.
 Time is O(N log 120001), with O(N) storage for the plan. Three small
 fixtures also search all 120001 rates independently in the test suite.
 
+## Joint chapter search
+
+The joint mode searches entire explanations, without first committing to
+a pairing under a translation-only or equal-count model. From a reachable
+target boundary, try every ordered reference start. Enumerate 1:1, 1:2
+and 2:1 extensions, using the same 400 ms internal gap limit as grouped
+mode. Each link start must be inside the requested shift window. Prune
+a prefix only if the duration or relative start displacement is impossible
+at any supported rate, or the smallest intercept spread already exceeds
+150 ms. Adding observations cannot restore feasibility.
+
+For every run of at least four links spanning ten target seconds, optimize
+the minimax clock on all outer endpoints. Do not terminate a section at a
+rate clipped by the ±6% boundary. Its cost is 1200 plus 180 per joined
+pair and four times the maximum endpoint residual rounded to milliseconds.
+These are heuristic units, with lower cost preferred. Each completed run
+is an edge to its exact target and reference end boundaries.
+
+Keep the two cheapest histories at each cell. The prefix scan over reference
+ends accounts for skipped reference material without creating duplicate
+skip paths. For a given next start all feasible suffixes have identical
+incremental costs regardless of history. Consequently two histories suffice
+for the two best complete paths. A margin of 100 or less requires review.
+Final timestamp bounds, shift limit and cross-cut order are checked after
+ranking. An unsafe winner never silently falls back to another fit.
+
+The search is exhaustive within these rules and may branch exponentially.
+The grid and chapter limits bound storage. Eight million work units cover
+extension attempts and endpoint groups visited for fitting. Exhaustion
+returns a limit error without publishing an incomplete optimum. Tests
+compare both costs with exhaustive cut enumeration on small regular grids.
+
 ## Reproduction and roadmap
 
 First demonstrate a known two-part delay on public Sintel timings, compare
 against the unmodified target and check ties and omissions against small
 exhaustive cases. All verification must run without a private service.
-Later explore variable local speeds and external
+Later explore nonlinear speed changes and external
 speech activity tracks. Each needs independent reference data and regression
 checks before it can participate in automatic correction.

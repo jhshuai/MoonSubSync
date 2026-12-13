@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32) -> JointPlan raise SyncError
+
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
 pub fn apply_alignment(Plan, Array[Span]) -> Array[Span] raise SyncError
@@ -58,7 +60,39 @@ pub struct Document {
 }
 pub fn Document::render(Self, Array[Span]) -> String raise SyncError
 pub fn Document::render_clock(Self, ClockPlan) -> String raise SyncError
+pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]
+
+#derive(Eq, @json.ToJson)
+pub struct JointLink {
+  target : Int32
+  reference : Int32
+  target_count : Int32
+  reference_count : Int32
+}
+
+pub struct JointPlan {
+  // private fields
+}
+pub fn JointPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
+pub fn JointPlan::report(Self) -> JointReport
+
+#derive(Eq, @json.ToJson)
+pub struct JointReport {
+  cost : Int32?
+  alternate_cost : Int32?
+  sections : Array[JointSection]
+  unmatched_reference : Array[Int32]
+  blockers : Array[String]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct JointSection {
+  links : Array[JointLink]
+  rate_ppm : Int32
+  offset_ticks : Int64
+  max_error_ms : Int32
+}
 
 pub struct Plan {
   // private fields

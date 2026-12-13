@@ -14,13 +14,16 @@ fn delayed(
   time : StringView,
   delay : Int32,
   stretched~ : Bool = false,
+  second_rate~ : Bool = false,
 ) -> String raise {
   let h = @string.parse_int(time[:2], radix=10)
   let m = @string.parse_int(time[3:5], radix=10)
   let s = @string.parse_int(time[6:8], radix=10)
   let ms = @string.parse_int(time[9:], radix=10)
   let raw = ((h * 60 + m) * 60 + s) * 1000 + ms
-  let n = if stretched {
+  let n = if second_rate {
+    ((raw.to_int64() * 20L + 9L) / 19L).to_int() + delay
+  } else if stretched {
     ((raw.to_int64() * 25L + 12L) / 24L).to_int() + delay
   } else {
     raw + delay
@@ -38,14 +41,21 @@ fn delayed(
 }
 
 ///|
-fn inject(source : String, stretched~ : Bool = false) -> String raise {
+fn inject(
+  source : String,
+  stretched~ : Bool = false,
+  mixed~ : Bool = false,
+) -> String raise {
   let lines = []
   let mut count = 0
   for row in source.split("\n") {
     if row.split_once(" --> ") is Some((a, b)) {
-      let shift = if stretched || count < 12 { 2500 } else { 17500 }
+      let second_rate = mixed && count >= 12
+      let shift = if (stretched && !mixed) || count < 12 { 2500 } else { 17500 }
       lines.push(
-        delayed(a, shift, stretched~) + " --> " + delayed(b, shift, stretched~),
+        delayed(a, shift, stretched~, second_rate~) +
+        " --> " +
+        delayed(b, shift, stretched~, second_rate~),
       )
       count += 1
     } else {
@@ -103,6 +113,42 @@ async fn main {
   )
   @fs.write_text(split, divided, create_mode=CreateNew)
   defer @fs.remove(split, allow_missing=true)
+  let mixed = "_build/mixed-" + target + ".srt"
+  let mixed_out = "_build/mixed-out-" + target + ".srt"
+  @fs.write_text(
+    mixed,
+    inject(@fs.read_text(golden), stretched=true, mixed=true),
+    create_mode=CreateNew,
+  )
+  defer @fs.remove(mixed, allow_missing=true)
+  let joint = invoke(
+    target,
+    ["align", split, mixed, "-o", mixed_out, "--joint"],
+    0,
+  )
+  defer @fs.remove(mixed_out, allow_missing=true)
+  guard @json.parse(joint)
+    is {
+      "sections": Array(
+        [
+          {
+            "rate_ppm": Number(rate, ..),
+            "links": Array([{ "reference_count": Number(2, ..), .. }, ..]),
+            ..
+          },
+          { "rate_ppm": Number(950000, ..), .. },
+        ],
+      ),
+      ..
+    } &&
+    rate >= 959980 &&
+    rate <= 960020 else {
+    fail("unexpected mixed fit: " + joint)
+  }
+  assert_eq(@fs.read_binary(mixed_out), @fs.read_binary(golden))
+  println(
+    "Sintel joint: split reference, edit and two clock rates restored byte for byte",
+  )
   let grouped = invoke(
     target,
     ["align", split, t, "-o", grouped_out, "--grouped"],

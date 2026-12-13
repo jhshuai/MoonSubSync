@@ -1,0 +1,179 @@
+///|
+/// One monotone correspondence. Indices start at zero. Counts include
+/// both ends of a split cue, but only its two outer timestamps are fitted.
+#derive(Eq, ToJson)
+pub struct JointLink {
+  target : Int32
+  reference : Int32
+  target_count : Int32
+  reference_count : Int32
+}
+
+///|
+/// A continuous affine section. Offset units are millionths of a millisecond.
+#derive(Eq, ToJson)
+pub struct JointSection {
+  links : Array[JointLink]
+  rate_ppm : Int32
+  offset_ticks : Int64
+  max_error_ms : Int32
+}
+
+///|
+#derive(Eq, ToJson)
+pub struct JointReport {
+  cost : Int32?
+  alternate_cost : Int32?
+  sections : Array[JointSection]
+  unmatched_reference : Array[Int32]
+  blockers : Array[String]
+}
+
+///|
+pub struct JointPlan {
+  priv original : Array[Span]
+  priv corrected : Array[Span]
+  priv evidence : JointReport
+}
+
+///|
+fn copy_sections(parts : Array[JointSection]) -> Array[JointSection] {
+  parts.map(part => JointSection::{ ..part, links: part.links.copy(), })
+}
+
+///|
+/// Read diagnostic evidence without exposing the mutable plan storage.
+pub fn JointPlan::report(self : JointPlan) -> JointReport {
+  let e = self.evidence
+  {
+    ..e,
+    sections: copy_sections(e.sections),
+    unmatched_reference: e.unmatched_reference.copy(),
+    blockers: e.blockers.copy(),
+  }
+}
+
+///|
+/// Reject changed timing tracks and unresolved alternatives before export.
+pub fn JointPlan::apply(
+  self : JointPlan,
+  input : Array[Span],
+) -> Array[Span] raise SyncError {
+  if input != self.original {
+    raise InvalidTrack("target timing changed; recompute the joint fit")
+  }
+  if !self.evidence.blockers.is_empty() {
+    raise ReviewRequired(self.evidence.blockers.join("; "))
+  }
+  self.corrected.copy()
+}
+
+///|
+/// Rewrite every target cue in its original position, including the
+/// internal boundary of a split pair. Never concatenate translated text.
+pub fn Document::render_joint(
+  self : Document,
+  plan : JointPlan,
+) -> String raise SyncError {
+  self.rewrite(plan.apply(self.track()), true)
+}
+
+///|
+fn joint_project(
+  parts : Array[JointSection],
+  input : Array[Span],
+  limit : Int32,
+  blockers : Array[String],
+) -> Array[Span] {
+  let output = []
+  let mut previous = 0
+  for part in parts {
+    let rate = part.rate_ppm.to_int64()
+    let last = part.links[part.links.length() - 1]
+    for i = part.links[0].target; i < last.target + last.target_count; i = i + 1 {
+      let t = input[i]
+      let start_ms = rounded_ms(
+        t.start_ms.to_int64() * rate + part.offset_ticks,
+      )
+      let end_ms = rounded_ms(t.end_ms.to_int64() * rate + part.offset_ticks)
+      if start_ms < previous || end_ms <= start_ms || end_ms > 359999999 {
+        blockers.push(
+          "cue \{i+1}: invalid interval after scaling or overlap across an edit",
+        )
+      }
+      if (start_ms - t.start_ms).abs() > limit ||
+        (end_ms - t.end_ms).abs() > limit {
+        blockers.push("cue \{i+1}: joint correction exceeds max_shift_ms")
+      }
+      output.push(Span::{ start_ms, end_ms, })
+      previous = end_ms
+    }
+  }
+  output
+}
+
+///|
+/// Fit a chapter of edited material with unknown cue splits and per-section
+/// clock rates. Call report() to inspect cuts and competing explanations.
+///
+/// ```mbt check
+/// test {
+///   let track : Array[@moonsubsync.Span] = Array::makei(5, i => {
+///     start_ms: i * 4000,
+///     end_ms: i * 4000 + 1200,
+///   })
+///   let plan = @moonsubsync.align_joint(track, track)
+///   assert_true(plan.apply(track) == track)
+/// }
+/// ```
+pub fn align_joint(
+  reference : Array[Span],
+  target : Array[Span],
+  max_shift_ms~ : Int32 = 300000,
+) -> JointPlan raise SyncError {
+  validate(reference, "reference")
+  validate(target, "target")
+  if max_shift_ms < 0 || max_shift_ms > 359999999 {
+    raise InvalidTrack("max_shift_ms must be in 0..359999999")
+  }
+  if target.length() > 240 || target.length() * reference.length() > 500000 {
+    raise LimitExceeded(
+      "joint search requires chapters of at most 240 target cues and 500000 grid cells",
+    )
+  }
+  let routes = search_joint(reference, target, max_shift_ms)
+  let sections = if routes.is_empty() { [] } else { routes[0].trace() }
+  let blockers = []
+  if routes.is_empty() {
+    blockers.push(
+      "no complete joint fit; check cue order, short sections and unmatched target lines",
+    )
+  } else if routes.length() > 1 && routes[1].cost - routes[0].cost <= 100 {
+    blockers.push(
+      "ambiguous joint fit; inspect repeating passages and the search window",
+    )
+  }
+  let used = Array::make(reference.length(), false)
+  for part in sections {
+    for a in part.links {
+      for i in 0..<a.reference_count {
+        used[a.reference + i] = true
+      }
+    }
+  }
+  let unmatched_reference = []
+  for i, seen in used {
+    if !seen {
+      unmatched_reference.push(i)
+    }
+  }
+  let corrected = joint_project(sections, target, max_shift_ms, blockers)
+  let evidence = JointReport::{
+    sections,
+    unmatched_reference,
+    blockers,
+    cost: routes.get(0).map(p => p.cost),
+    alternate_cost: routes.get(1).map(p => p.cost),
+  }
+  { original: target.copy(), corrected, evidence, }
+}

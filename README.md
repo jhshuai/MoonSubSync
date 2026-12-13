@@ -37,8 +37,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock] [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -104,6 +104,33 @@ The output preserves both texts, durations and the pause. An anchor counts
 once toward segment support. Neither side can use the same cue twice.
 The end-to-end test divides the first English Sintel cue into two and still
 restores all 26 Spanish cues byte for byte.
+
+## Cuts, split lines and drift together
+
+For an edited chapter, try `inspect reference.srt translation.srt --joint`.
+Use `align reference.srt translation.srt -o corrected.srt --joint` after
+checking the section clocks and links. In MoonBit use
+`@sync.align_joint(reference.track(), target.track())`, `plan.report()`
+and `target.render_joint(plan)`. The ordinary modes are unchanged.
+
+The solver considers the cue grouping, cut positions and an independent
+clock per section together. Each section needs four matched groups over at
+least ten target seconds. Both outer endpoints must fit within 75 ms.
+Rates can vary by ±6% from real time. Each target cue is kept, including
+both parts of a split. Extra reference passages can fall between sections.
+Check `unmatched_reference` before using the result. Near-tied paths and
+invalid projected intervals block export.
+
+Use chapters of at most 240 target cues and 500000 target × reference
+positions. Dense inputs can still reach a work limit. Split at a known
+edit instead of assuming a partial result. See [search rules](DESIGN.md).
+
+Run `moon run scripts/e2e.mbtx -- wasm` to reproduce a mixed case. It
+splits one English cue and stretches the Spanish timestamps by 25/24 and
+20/19 on opposite sides of an edit with 2500 and 17500 ms added delays.
+The corrected track must match all bytes of the original Spanish subtitles.
+Millisecond rounding can make the fitted rate differ slightly from the
+injected rate. This is a controlled experiment on real subtitle data.
 
 ## Correct a steadily drifting clock
 

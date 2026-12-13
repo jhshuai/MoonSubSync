@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -42,6 +42,7 @@ async fn load(path : String) -> @sync.Document {
 priv enum Correction {
   Translate(@sync.Plan)
   Scale(@sync.ClockPlan)
+  Joint(@sync.JointPlan)
 }
 
 ///|
@@ -59,10 +60,11 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
-  let (cmd, grouped, clock) = match cmd {
-    [.. rest, "--grouped"] => (rest.to_owned(), true, false)
-    [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true)
-    _ => (cmd, false, false)
+  let (cmd, grouped, clock, joint) = match cmd {
+    [.. rest, "--grouped"] => (rest.to_owned(), true, false, false)
+    [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true, false)
+    [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
+    _ => (cmd, false, false, false)
   }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
@@ -71,7 +73,15 @@ async fn run(args : Array[String]) -> Int32 {
   }
   let reference = load(ref_file)
   let target = load(target_file)
-  let (json, blockers, correction) = if clock {
+  let (json, blockers, correction) = if joint {
+    let plan = @sync.align_joint(
+      reference.track(),
+      target.track(),
+      max_shift_ms=window,
+    )
+    let report = plan.report()
+    (ToJson::to_json(report), report.blockers, Joint(plan))
+  } else if clock {
     let plan = @sync.fit_clock(
       reference.track(),
       target.track(),
@@ -99,6 +109,7 @@ async fn run(args : Array[String]) -> Int32 {
       Translate(plan) =>
         target.render(@sync.apply_alignment(plan, target.track()))
       Scale(plan) => target.render_clock(plan)
+      Joint(plan) => target.render_joint(plan)
     }
     @fs.write_binary(path, @utf8.encode(result), create_mode=CreateNew) catch {
       e =>

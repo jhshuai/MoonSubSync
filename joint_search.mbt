@@ -1,0 +1,213 @@
+///|
+/// Each table entry keeps two distinct histories at an exact end boundary.
+/// Suffix costs only depend on the next pair of indices.
+priv struct Route {
+  cost : Int32
+  previous : Route?
+  section : JointSection?
+}
+
+///|
+fn Route::trace(self : Route) -> Array[JointSection] {
+  let mut at = Some(self)
+  let path = []
+  while at is Some(p) {
+    if p.section is Some(part) {
+      path.push(part)
+    }
+    at = p.previous
+  }
+  path.rev_in_place()
+  path
+}
+
+///|
+fn retain(routes : Array[Route], item : Route) -> Unit {
+  if routes.is_empty() {
+    routes.push(item)
+  } else if item.cost < routes[0].cost {
+    let second = routes[0]
+    routes[0] = item
+    if routes.length() == 1 {
+      routes.push(second)
+    } else {
+      routes[1] = second
+    }
+  } else if routes.length() == 1 {
+    routes.push(item)
+  } else if item.cost < routes[1].cost {
+    routes[1] = item
+  }
+}
+
+///|
+priv struct JointSearch {
+  r : Array[Span]
+  t : Array[Span]
+  window : Int32
+  table : Array[Array[Route]]
+  mut remaining : Int32
+}
+
+///|
+fn JointSearch::charge(
+  self : JointSearch,
+  work : Int32,
+) -> Unit raise SyncError {
+  self.remaining -= work
+  if self.remaining < 0 {
+    raise LimitExceeded(
+      "joint search work budget exhausted; split at a known cut or narrow max_shift_ms",
+    )
+  }
+}
+
+///|
+fn JointSearch::cell(self : JointSearch, i : Int32, j : Int32) -> Array[Route] {
+  self.table[i * (self.r.length() + 1) + j]
+}
+
+///|
+/// Both endpoints may deviate by 75 ms. Their difference must fit the
+/// permitted speed range to within 150 ms. Use Int64 before multiplying.
+fn possible_delta(r : Int32, t : Int32) -> Bool {
+  let scaled = r.to_int64() * 1000000L
+  scaled >= t.to_int64() * 940000L - 150000000L &&
+  scaled <= t.to_int64() * 1060000L + 150000000L
+}
+
+///|
+fn JointSearch::explore(
+  self : JointSearch,
+  prefix : Array[Route],
+  i : Int32,
+  j : Int32,
+  links : Array[JointLink],
+  refs : Array[Span],
+  times : Array[Span],
+  grouping : Int32,
+) -> Unit raise SyncError {
+  if i >= self.t.length() || j >= self.r.length() {
+    return
+  }
+  self.charge(1)
+  let x = self.t[i]
+  let y = self.r[j]
+  if (x.start_ms - y.start_ms).abs() > self.window {
+    return
+  }
+  if !links.is_empty() &&
+    !possible_delta(
+      y.start_ms - refs[0].start_ms,
+      x.start_ms - times[0].start_ms,
+    ) {
+    return
+  }
+  for (m, n) in [(1, 1), (1, 2), (2, 1)] {
+    let r = if n == 1 {
+      y
+    } else {
+      match joined(self.r, j) {
+        None => continue
+        Some(a) => a
+      }
+    }
+    let t = if m == 1 {
+      x
+    } else {
+      match joined(self.t, i) {
+        None => continue
+        Some(a) => a
+      }
+    }
+    if !possible_delta(r.end_ms - r.start_ms, t.end_ms - t.start_ms) {
+      continue
+    }
+    refs.push(r)
+    times.push(t)
+    links.push(JointLink::{
+      target: i,
+      reference: j,
+      target_count: m,
+      reference_count: n,
+    })
+    let penalty = grouping + (m + n - 2) * 180
+    self.charge(links.length())
+    let rate = best_rate(refs, times, 940000, 1060000)
+    let votes = intercepts(refs, times, rate)
+    // Adding endpoints cannot make an infeasible prefix feasible.
+    if votes.width() <= 150000000L {
+      let clipped = (
+          rate == 940000 &&
+          intercepts(refs, times, rate - 1).width() < votes.width()
+        ) ||
+        (
+          rate == 1060000 &&
+          intercepts(refs, times, rate + 1).width() < votes.width()
+        )
+      if !clipped &&
+        links.length() >= 4 &&
+        t.end_ms - times[0].start_ms >= 10000 {
+        let offset = votes.low + votes.width() / 2L
+        let residual = rounded_ms(votes.high - offset)
+        let dest = self.cell(i + m, j + n)
+        for p in prefix {
+          let cost = p.cost + 1200 + penalty + 4 * residual
+          if dest.length() == 2 && dest[1].cost <= cost {
+            continue
+          }
+          let section = JointSection::{
+            links: links.copy(),
+            rate_ppm: rate,
+            offset_ticks: offset,
+            max_error_ms: residual,
+          }
+          retain(dest, { cost, previous: Some(p), section: Some(section), })
+        }
+      }
+      self.explore(prefix, i + m, j + n, links, refs, times, penalty)
+    }
+    ignore(links.pop())
+    ignore(refs.pop())
+    ignore(times.pop())
+  }
+}
+
+///|
+/// A reference-only passage may be skipped before each new section. Do not
+/// propagate the same history via multiple skip paths: scan exact cells once.
+fn search_joint(
+  r : Array[Span],
+  t : Array[Span],
+  window : Int32,
+) -> Array[Route] raise SyncError {
+  let search = JointSearch::{
+    r,
+    t,
+    window,
+    remaining: 8000000,
+    table: Array::makei((r.length() + 1) * (t.length() + 1), _ => []),
+  }
+  search.cell(0, 0).push({ cost: 0, previous: None, section: None, })
+  let links = []
+  let refs = []
+  let times = []
+  for i in 0..<t.length() {
+    let prefix = []
+    for j in 0..<r.length() {
+      for path in search.cell(i, j) {
+        retain(prefix, path)
+      }
+      if !prefix.is_empty() {
+        search.explore(prefix, i, j, links, refs, times, 0)
+      }
+    }
+  }
+  let result = []
+  for j in 0..<(r.length() + 1) {
+    for path in search.cell(t.length(), j) {
+      retain(result, path)
+    }
+  }
+  result
+}
