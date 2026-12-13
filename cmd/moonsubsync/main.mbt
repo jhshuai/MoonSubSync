@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -39,6 +39,12 @@ async fn load(path : String) -> @sync.Document {
 }
 
 ///|
+priv enum Correction {
+  Translate(@sync.Plan)
+  Scale(@sync.ClockPlan)
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
@@ -53,9 +59,10 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
-  let (cmd, grouped) = match cmd {
-    [.. rest, "--grouped"] => (rest.to_owned(), true)
-    _ => (cmd, false)
+  let (cmd, grouped, clock) = match cmd {
+    [.. rest, "--grouped"] => (rest.to_owned(), true, false)
+    [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true)
+    _ => (cmd, false, false)
   }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
@@ -64,23 +71,35 @@ async fn run(args : Array[String]) -> Int32 {
   }
   let reference = load(ref_file)
   let target = load(target_file)
-  let plan = @sync.align_tracks(
-    reference.track(),
-    target.track(),
-    max_shift_ms=window,
-    grouped~,
-  )
-  let report = plan.report()
-  @stdio.stdout.text.write(ToJson::to_json(report).stringify() + "\n")
-  if !report.blockers.is_empty() {
-    @stdio.stderr.text.write(
-      "review required: " + report.blockers.join("; ") + "\n",
+  let (json, blockers, correction) = if clock {
+    let plan = @sync.fit_clock(
+      reference.track(),
+      target.track(),
+      max_shift_ms=window,
     )
+    let report = plan.report()
+    (ToJson::to_json(report), report.blockers, Scale(plan))
+  } else {
+    let plan = @sync.align_tracks(
+      reference.track(),
+      target.track(),
+      max_shift_ms=window,
+      grouped~,
+    )
+    let report = plan.report()
+    (ToJson::to_json(report), report.blockers, Translate(plan))
+  }
+  @stdio.stdout.text.write(json.stringify() + "\n")
+  if !blockers.is_empty() {
+    @stdio.stderr.text.write("review required: " + blockers.join("; ") + "\n")
     return 2
   }
   if out is Some(path) {
-    let spans = @sync.apply_alignment(plan, target.track())
-    let result = target.render(spans)
+    let result = match correction {
+      Translate(plan) =>
+        target.render(@sync.apply_alignment(plan, target.track()))
+      Scale(plan) => target.render_clock(plan)
+    }
     @fs.write_binary(path, @utf8.encode(result), create_mode=CreateNew) catch {
       e =>
         raise Message("cannot write \{path}; choose a new writable path: \{e}")

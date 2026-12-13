@@ -136,6 +136,24 @@ pub fn Document::render(
   self : Document,
   corrected : Array[Span],
 ) -> String raise SyncError {
+  self.rewrite(corrected, false)
+}
+
+///|
+/// A validated affine clock may scale durations. Text and cue IDs stay intact.
+pub fn Document::render_clock(
+  self : Document,
+  plan : ClockPlan,
+) -> String raise SyncError {
+  self.rewrite(plan.apply(self.timings), true)
+}
+
+///|
+fn Document::rewrite(
+  self : Document,
+  corrected : Array[Span],
+  scaled : Bool,
+) -> String raise SyncError {
   if corrected.length() != self.timings.length() {
     raise InvalidTrack("render needs exactly one span per original cue")
   }
@@ -143,7 +161,7 @@ pub fn Document::render(
   let output = self.lines.copy()
   for i, span in corrected {
     let old = self.timings[i]
-    if span.end_ms - span.start_ms != old.end_ms - old.start_ms {
+    if !scaled && span.end_ms - span.start_ms != old.end_ms - old.start_ms {
       raise InvalidTrack("cue \{i + 1}: correction must preserve duration")
     }
     let row = self.positions[i]

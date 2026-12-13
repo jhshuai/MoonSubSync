@@ -20,8 +20,8 @@ intervals. `align_tracks(reference, target)` returns a read-only plan with
 an inspectable report. `parse_srt` and `Document::render` adapt UTF-8 SRT.
 `apply_alignment` checks the original timing track and refuses unsafe plans.
 The CLI accepts two local files on Wasm or native. The library also targets
-JS and Wasm-GC. No video decoding, transcription, translation, frame-rate
-inference or arbitrary markup conversion.
+JS and Wasm-GC. No video decoding, transcription, translation, media frame-rate
+metadata extraction or arbitrary markup conversion.
 
 Use duration-compatible pairs and strict order in both tracks. Score similar
 durations positively and penalize changes in offset up to a fixed edit cost.
@@ -120,11 +120,31 @@ The exhaustive oracle enumerates every strictly increasing sequence for
 192 small cases, including negative prefixes. It checks the optimum, the
 rival score and the reconstructed path independently of both Fenwick axes.
 
+## Same-order clock fit
+
+Given corresponding endpoint pairs (t,r) in milliseconds, each possible
+integer rate p in [940000,1060000] yields intercept votes
+v = 1000000r − pt. The minimax intercept is the midpoint of the extreme
+votes. Use the lower middle tick when that midpoint is fractional. The
+spread max(v) − min(v) is a maximum of affine differences and is convex.
+Binary search the leftmost minimizing rate using adjacent spread values.
+Two further binary searches find the inclusive rate interval for which
+the spread is at most 150000000 ticks, equivalent to a common intercept
+with endpoint errors at most 75 ms. A fit improving immediately outside
+the allowed range is blocked, as is any fit compatible with unit rate.
+
+All products use signed 64-bit integers. The timestamp cap and rate range
+keep even the sum of two vote magnitudes below 10^15 ticks. Round projected
+times to nearest milliseconds with ties away from zero, then check positive
+lengths, ordering, timestamp bounds and the requested correction limit.
+Time is O(N log 120001), with O(N) storage for the plan. Three small
+fixtures also search all 120001 rates independently in the test suite.
+
 ## Reproduction and roadmap
 
 First demonstrate a known two-part delay on public Sintel timings, compare
 against the unmodified target and check ties and omissions against small
 exhaustive cases. All verification must run without a private service.
-Later explore bounded affine drift and external
+Later explore variable local speeds and external
 speech activity tracks. Each needs independent reference data and regression
 checks before it can participate in automatic correction.

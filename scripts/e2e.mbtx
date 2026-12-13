@@ -10,12 +10,21 @@ import {
 
 ///|
 /// Independent fixture builder for the official timestamps.
-fn delayed(time : StringView, delay : Int32) -> String raise {
+fn delayed(
+  time : StringView,
+  delay : Int32,
+  stretched~ : Bool = false,
+) -> String raise {
   let h = @string.parse_int(time[:2], radix=10)
   let m = @string.parse_int(time[3:5], radix=10)
   let s = @string.parse_int(time[6:8], radix=10)
   let ms = @string.parse_int(time[9:], radix=10)
-  let n = ((h * 60 + m) * 60 + s) * 1000 + ms + delay
+  let raw = ((h * 60 + m) * 60 + s) * 1000 + ms
+  let n = if stretched {
+    ((raw.to_int64() * 25L + 12L) / 24L).to_int() + delay
+  } else {
+    raw + delay
+  }
   fn two(x : Int32) -> String {
     (100 + x).to_string()[1:].to_owned()
   }
@@ -29,13 +38,15 @@ fn delayed(time : StringView, delay : Int32) -> String raise {
 }
 
 ///|
-fn inject(source : String) -> String raise {
+fn inject(source : String, stretched~ : Bool = false) -> String raise {
   let lines = []
   let mut count = 0
   for row in source.split("\n") {
     if row.split_once(" --> ") is Some((a, b)) {
-      let shift = if count < 12 { 2500 } else { 17500 }
-      lines.push(delayed(a, shift) + " --> " + delayed(b, shift))
+      let shift = if stretched || count < 12 { 2500 } else { 17500 }
+      lines.push(
+        delayed(a, shift, stretched~) + " --> " + delayed(b, shift, stretched~),
+      )
       count += 1
     } else {
       lines.push(row.to_owned())
@@ -103,6 +114,24 @@ async fn main {
     fail("split reference not matched")
   }
   assert_eq(@fs.read_binary(grouped_out), @fs.read_binary(golden))
+  let slow = "_build/slow-" + target + ".srt"
+  let clock_out = "_build/clock-" + target + ".srt"
+  let clock_args = ["-o", clock_out, "--same-order-clock"]
+  @fs.write_text(
+    slow,
+    inject(@fs.read_text(golden), stretched=true),
+    create_mode=CreateNew,
+  )
+  defer @fs.remove(slow, allow_missing=true)
+  ignore(invoke(target, ["align", r, t, ..clock_args], 2))
+  assert_false(@fs.exists(clock_out))
+  let clock = invoke(target, ["align", r, slow, ..clock_args], 0)
+  defer @fs.remove(clock_out, allow_missing=true)
+  guard @json.parse(clock)
+    is { "rate_ppm": Number(960000, ..), "max_error_ms": Number(0, ..), .. } else {
+    fail("unexpected clock fit: " + clock)
+  }
+  assert_eq(@fs.read_binary(clock_out), @fs.read_binary(golden))
   let args = ["align", r, t, "-o", output]
   let blocked = invoke(target, args + ["--max-shift-ms", "0"], 2)
   guard @json.parse(blocked) is { "blockers": Array([_, ..]), .. } else {
@@ -130,6 +159,6 @@ async fn main {
   ignore(invoke(target, ["align", r, golden, "-o", output], 1))
   assert_eq(@fs.read_binary(output), @fs.read_binary(golden))
   println(
-    "Sintel \{target}: 26 cues, two shifts, byte-exact restoration, review and overwrite guards passed",
+    "Sintel \{target}: 26 cues, split cue, clock fit, two shifts, byte-exact restoration, review and overwrite guards passed",
   )
 }

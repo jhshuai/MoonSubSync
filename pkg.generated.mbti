@@ -11,6 +11,8 @@ pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : 
 
 pub fn apply_alignment(Plan, Array[Span]) -> Array[Span] raise SyncError
 
+pub fn fit_clock(Array[Span], Array[Span], max_shift_ms? : Int32) -> ClockPlan raise SyncError
+
 pub fn parse_srt(String) -> Document raise SyncError
 
 // Errors
@@ -34,10 +36,28 @@ pub struct Anchor {
   reward : Int32
 }
 
+pub struct ClockPlan {
+  // private fields
+}
+pub fn ClockPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
+pub fn ClockPlan::report(Self) -> ClockReport
+
+#derive(Eq, @json.ToJson)
+pub struct ClockReport {
+  rate_ppm : Int32
+  offset_ticks : Int64
+  feasible_ppm : (Int32, Int32)?
+  max_error_ms : Int32
+  worst_cue : Int32
+  max_shift_ms : Int32
+  blockers : Array[String]
+}
+
 pub struct Document {
   // private fields
 }
 pub fn Document::render(Self, Array[Span]) -> String raise SyncError
+pub fn Document::render_clock(Self, ClockPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]
 
 pub struct Plan {

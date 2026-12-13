@@ -37,8 +37,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped] [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -88,7 +88,7 @@ and [algorithm and scenarios](DESIGN.md).
   and missing cue separators are rejected.
 * One-to-one, order-preserving pairing by default. Missing reference-only cues are
   reported. Any unpaired target cue blocks automatic export. No speech
-  recognition, automatic drift scaling, overlapping dialogue or video input.
+  recognition, overlapping dialogue or video input.
 
 ## Different line breaks across languages
 
@@ -104,6 +104,38 @@ The output preserves both texts, durations and the pause. An anchor counts
 once toward segment support. Neither side can use the same cue twice.
 The end-to-end test divides the first English Sintel cue into two and still
 restores all 26 Spanish cues byte for byte.
+
+## Correct a steadily drifting clock
+
+Use this mode only when you know cue *i* in one track corresponds to cue
+*i* in the other. Equal counts alone cannot establish that. It fits one
+common rate and offset to all starts and ends. It cannot handle edits or
+split cues at the same time.
+
+```sh
+moon run cmd/moonsubsync --target wasm -- inspect reference.srt slow.srt --same-order-clock
+moon run cmd/moonsubsync --target wasm -- align reference.srt slow.srt -o corrected.srt --same-order-clock
+```
+
+The equivalent library calls are `@sync.fit_clock(reference.track(), target.track())`,
+then `plan.report()` and `target.render_clock(plan)`. For raw spans use
+`plan.apply(target.track())`. Clock mode explicitly changes durations.
+Ordinary `render` continues to reject duration changes.
+
+* Require equal counts, at least six cues and at least 30 seconds of target
+  span. A rate within ±6% must fit both endpoints of every cue to 75 ms.
+  If a constant offset also fits, try ordinary alignment instead.
+* `rate_ppm` is the multiplier in millionths. `offset_ticks` is a decimal
+  string in millionths of a millisecond. `feasible_ppm`, when present, is
+  the inclusive rate interval meeting the endpoint tolerance before rounding.
+* `worst_cue` and `max_error_ms` describe the largest rounded endpoint error.
+  Here `--max-shift-ms` caps the largest absolute correction, reported as
+  `max_shift_ms`. An unsafe fit returns exit 2 and writes nothing.
+
+The end-to-end test stretches every Spanish Sintel timestamp by 25/24,
+rounds to milliseconds and adds 2500 ms. The inferred multiplier is 960000
+ppm. The corrected bytes match the original file. Applying clock mode to
+the two-part delay instead produces a review blocker.
 
 ## Long tracks
 
