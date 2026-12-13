@@ -62,8 +62,27 @@ The latter two are prefix and reversed prefix queries on a coordinate-
 compressed shift axis. With R reference cues and K candidates, the sweeps
 cost O(K log(R+1) log(K+1) + R) time and O(K log(R+1) + R) space.
 Candidate generation additionally inspects every pair in the time window.
-No pair is silently pruned to meet a budget. Equal scores prefer lower
+Only provably irrelevant pairs can be removed. Equal scores prefer lower
 candidate indices (target order then reference order), restarting at zero.
+
+## Keeping long tracks within budget
+
+Before building the two-dimensional index, scan the admissible pairs twice.
+Build a feasible path D of compatible same-index pairs with prefix and suffix
+scores. For each off-diagonal pair (i,j) conflicting with D, form another
+path using only D before min(i,j) and after max(i,j). Charge at most 2400
+for each join, omitting a side whose contribution would be negative.
+Since the two paths conflict, every winner excludes some pair in at least
+one of them. Their lesser guaranteed score is therefore a lower bound on
+both the winner and the best different pairing. Take the largest such bound,
+or zero when there is no certificate.
+
+A path through (i,j) scores at most its reward plus 1000 times the sum of
+min(i,j) and min(T−i−1,R−j−1). Only discard strictly smaller upper bounds.
+This preserves ties and candidate order. Poor diagonal agreement can make
+the certificate ineffective. The 60000 retained-pair limit still applies.
+The full-graph differential test compares winning anchors and rival witnesses
+on 48 tracks, including repeated durations, cuts and unequal lengths.
 
 ## Evidence and application
 

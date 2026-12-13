@@ -34,6 +34,7 @@ pub struct Report {
   rival_score : Int32?
   rival_anchor : Anchor?
   candidates : Int32
+  pruned : Int32
   anchors : Array[Anchor]
   segments : Array[Segment]
   unmatched_target : Array[Int32]
@@ -85,46 +86,4 @@ fn validate(track : Array[Span], label : String) -> Unit raise SyncError {
     }
     end = cue.end_ms
   }
-}
-
-///|
-/// For each target start, slide a reference window in linear time plus
-/// the number of pairs inspected. Durations are independent of a translation.
-fn pairs(
-  reference : Array[Span],
-  target : Array[Span],
-  window : Int32,
-) -> Array[Anchor] raise SyncError {
-  let nodes = []
-  let mut left = 0
-  let mut work = 0
-  for i, cue in target {
-    while left < reference.length() &&
-          reference[left].start_ms < cue.start_ms - window {
-      left += 1
-    }
-    for j = left; j < reference.length(); j = j + 1 {
-      let other = reference[j]
-      let shift = other.start_ms - cue.start_ms
-      if shift > window {
-        break
-      }
-      work += 1
-      if work > 4000000 || nodes.length() >= 60000 {
-        raise LimitExceeded(
-          "candidate budget exceeded: narrow max_shift_ms or align smaller chapters",
-        )
-      }
-      let delta = (other.end_ms - other.start_ms - (cue.end_ms - cue.start_ms)).abs()
-      if delta <= 250 {
-        nodes.push({
-          target: i,
-          reference: j,
-          shift_ms: shift,
-          reward: 1000 - 2 * delta,
-        })
-      }
-    }
-  }
-  nodes
 }

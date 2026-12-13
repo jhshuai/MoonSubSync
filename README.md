@@ -79,8 +79,8 @@ and [algorithm and scenarios](DESIGN.md).
 ## Boundaries
 
 * Ordered, non-overlapping intervals with positive duration from 0 through
-  359999999 ms. At most 10000 cues per track, 4 million inspected pairs and
-  60000 candidate pairs. Split long or repetitive material into chapters.
+  359999999 ms. At most 10000 cues per track, 4 million in-window pairs and
+  60000 retained candidates after exact pruning. Split long or repetitive material into chapters.
 * Numbered UTF-8 SRT, strict `HH:MM:SS,mmm --> HH:MM:SS,mmm`, LF or CRLF.
   Preserves BOM, IDs, line breaks, spacing, markup and payload. The CLI
   allows 8 MiB per file. The parser caps text at 8 Mi UTF-16 units and
@@ -89,6 +89,15 @@ and [algorithm and scenarios](DESIGN.md).
 * One-to-one, order-preserving pairing. Missing reference-only cues are
   reported. Any unpaired target cue blocks automatic export. No speech
   recognition, automatic drift scaling, overlapping dialogue or video input.
+
+## Long tracks
+
+`candidates` counts all compatible pairs. `pruned` counts pairs proven unable
+to affect the winning path or the strongest rival, with ties retained.
+The 1200-cue synthetic regression in [bounds_wbtest.mbt](bounds_wbtest.mbt)
+has 68402 candidates in the default window. The solver keeps 3390 and
+recovers both shifts exactly. Highly repetitive material can still exceed
+the budget. No automatic window narrowing occurs.
 
 ## Development
 

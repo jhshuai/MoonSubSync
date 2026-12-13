@@ -140,7 +140,7 @@ pub fn align_tracks(
   if max_shift_ms < 0 || max_shift_ms > 359999999 {
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
-  let nodes = pairs(reference, target, max_shift_ms)
+  let (nodes, candidates) = pairs(reference, target, max_shift_ms)
   let (anchors, score, rival) = solve(nodes, reference.length())
   let segments = split_segments(anchors)
   let unmatched_target = missing(target.length(), anchors.map(a => a.target))
@@ -168,7 +168,8 @@ pub fn align_tracks(
       None
     },
     rival_anchor: nodes.get(rival.id),
-    candidates: nodes.length(),
+    candidates,
+    pruned: candidates - nodes.length(),
     anchors,
     segments,
     unmatched_target,

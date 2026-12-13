@@ -49,6 +49,7 @@ pub struct Report {
   rival_score : Int32?
   rival_anchor : Anchor?
   candidates : Int32
+  pruned : Int32
   anchors : Array[Anchor]
   segments : Array[Segment]
   unmatched_target : Array[Int32]

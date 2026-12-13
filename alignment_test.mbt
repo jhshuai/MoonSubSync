@@ -128,8 +128,10 @@ test "input validation, resource exhaustion and recovery" {
     is None,
   )
   let dense = Array::makei(250, i => cue(i, 1))
+  let incompatible = Array::makei(250, i => cue(i * 1000, 1))
   assert_true(
-    (Some(@moonsubsync.align_tracks(dense, dense)) catch { _ => None }) is None,
+    (Some(@moonsubsync.align_tracks(incompatible, dense)) catch { _ => None })
+    is None,
   )
   let plan = @moonsubsync.align_tracks(dense, dense, max_shift_ms=0)
   assert_true(@moonsubsync.apply_alignment(plan, dense) == dense)
