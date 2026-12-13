@@ -19,6 +19,9 @@ jobs:
           node-version: '22'
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
+      - name: Provide unzip for the MoonBit installer on Windows
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - uses: hustcer/setup-moonbit@9199da0ab63ea0c0bab1dc15f03d76e17ed4f75f
         with:
           version: 1.0.0-rc2+ca74ebe6d
