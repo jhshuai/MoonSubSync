@@ -1,0 +1,228 @@
+///|
+/// Integer upper envelope of lines with strictly increasing slopes.
+/// Each line owns [first, next.first) on the integer query axis.
+priv struct VoteLine {
+  slope : Int64
+  bias : Int64
+  first : Int64
+}
+
+///|
+fn add_line(lines : Array[VoteLine], slope : Int64, bias : Int64) -> Unit {
+  let mut first = -1000000000000000L
+  while lines.length() > 0 {
+    let last = lines[lines.length() - 1]
+    let d = slope - last.slope
+    let a = last.bias - bias
+    // Ceil division. Integer division truncates toward zero.
+    let cross = if a > 0L { (a + d - 1L) / d } else { a / d }
+    if cross > last.first {
+      first = cross
+      break
+    }
+    ignore(lines.pop())
+  }
+  lines.push({ slope, bias, first, })
+}
+
+///|
+fn upper_at(lines : Array[VoteLine], p : Int64) -> Int64 {
+  let mut lo = 0
+  let mut hi = lines.length()
+  while lo + 1 < hi {
+    let mid = (lo + hi) / 2
+    if lines[mid].first <= p {
+      lo = mid
+    } else {
+      hi = mid
+    }
+  }
+  lines[lo].bias + p * lines[lo].slope
+}
+
+///|
+priv struct DiagonalFit {
+  rate : Int32
+  offset : Int64
+  error_ms : Int32
+}
+
+///|
+/// Negate both axes on the backward pass. This preserves the rate and
+/// spread and reverses the sign of the fitted intercept.
+fn scan_diagonal(
+  r : Array[Span],
+  t : Array[Span],
+  reverse : Bool,
+) -> Array[DiagonalFit?] {
+  let high = []
+  let low = []
+  let sign = if reverse { -1L } else { 1L }
+  fn observe(x : Int32, y : Int32) -> Unit {
+    let a = sign * x.to_int64()
+    let b = sign * y.to_int64() * 1000000L
+    add_line(high, a, b)
+    add_line(low, a, -b)
+  }
+  fn band(rate : Int32) -> ClockBand {
+    let p = rate.to_int64()
+    let a = -upper_at(low, p)
+    let b = upper_at(high, -p)
+    if reverse {
+      { low: -b, high: -a, }
+    } else {
+      { low: a, high: b, }
+    }
+  }
+  let n = t.length()
+  let out : Array[DiagonalFit?] = Array::make(n + 1, None)
+  for k in 0..<n {
+    let i = if reverse { n - 1 - k } else { k }
+    if reverse {
+      observe(t[i].end_ms, r[i].end_ms)
+      observe(t[i].start_ms, r[i].start_ms)
+    } else {
+      observe(t[i].start_ms, r[i].start_ms)
+      observe(t[i].end_ms, r[i].end_ms)
+    }
+    let start = if reverse { i } else { 0 }
+    let end = if reverse { n } else { i + 1 }
+    if k < 3 || t[end - 1].end_ms - t[start].start_ms < 10000 {
+      continue
+    }
+    let mut lo = 940000
+    let mut hi = 1060000
+    while lo < hi {
+      let mid = (lo + hi) / 2
+      if band(mid).width() <= band(mid + 1).width() {
+        hi = mid
+      } else {
+        lo = mid + 1
+      }
+    }
+    let votes = band(lo)
+    if votes.width() > 150000000L {
+      break
+    }
+    if (lo == 940000 && band(lo - 1).width() < votes.width()) ||
+      (lo == 1060000 && band(lo + 1).width() < votes.width()) {
+      continue
+    }
+    let offset = votes.low + votes.width() / 2L
+    out[if reverse { i } else { i + 1 }] = Some({
+      rate: lo,
+      offset,
+      error_ms: rounded_ms(votes.high - offset),
+    })
+  }
+  out
+}
+
+///|
+fn diagonal_edge(
+  parent : Route,
+  start : Int32,
+  end : Int32,
+  fit : DiagonalFit,
+) -> Route {
+  let links = Array::makei(end - start, k => JointLink::{
+    target: k + start,
+    reference: k + start,
+    target_count: 1,
+    reference_count: 1,
+  })
+  let section = JointSection::{
+    links,
+    rate_ppm: fit.rate,
+    offset_ticks: fit.offset,
+    max_error_ms: fit.error_ms,
+  }
+  {
+    previous: Some(parent),
+    section: Some(section),
+    cost: parent.cost + 1200 + 4 * fit.error_ms,
+  }
+}
+
+///|
+/// If no target pair can join and counts agree, every match consumes
+/// exactly one cue on both axes. A gap outside the rate corridor forces
+/// a cut. Solve each resulting block if a whole-block clock exists.
+fn forced_diagonal(
+  r : Array[Span],
+  t : Array[Span],
+  window : Int32,
+  grid : PinGrid,
+) -> Array[Route]? {
+  let n = t.length()
+  if n != r.length() {
+    return None
+  }
+  for i in 1..<n {
+    if joined(t, i - 1) is Some(_) {
+      return None
+    }
+  }
+  if grid.sorted.any(p => p.target != p.reference) {
+    return Some([])
+  }
+  let ends = []
+  for i, x in t {
+    if (x.start_ms - r[i].start_ms).abs() > window {
+      return Some([])
+    }
+    if i > 0 &&
+      !possible_delta(
+        r[i].start_ms - r[i - 1].end_ms,
+        x.start_ms - t[i - 1].end_ms,
+      ) {
+      ends.push(i)
+    }
+  }
+  ends.push(n)
+  let root = Route::{ cost: 0, previous: None, section: None, }
+  let mut winner = root
+  let mut other : Route? = None
+  let mut start = 0
+  for end in ends {
+    let a = r[start:end].to_owned()
+    let b = t[start:end].to_owned()
+    let left = scan_diagonal(a, b, false)
+    guard left[end - start] is Some(whole) else { return None }
+    let right = scan_diagonal(a, b, true)
+    let mut split = None
+    let mut best = 3001
+    for k in 4..<(end - start - 3) {
+      if left[k] is Some(l) && right[k] is Some(h) {
+        let cost = 2400 + 4 * (l.error_ms + h.error_ms)
+        if cost < best {
+          best = cost
+          split = Some((start + k, l, h))
+        }
+      }
+    }
+    // A three-way route would cost at least 3600. When no two-way
+    // split exists, clipped subfits could still allow three sections.
+    if split is None && end - start >= 12 {
+      return None
+    }
+    other = other.map(p => diagonal_edge(p, start, end, whole))
+    if split is Some((k, l, h)) {
+      let candidate = diagonal_edge(
+        diagonal_edge(winner, start, k, l),
+        k,
+        end,
+        h,
+      )
+      if other is None || (other is Some(p) && candidate.cost < p.cost) {
+        other = Some(candidate)
+      }
+    }
+    winner = diagonal_edge(winner, start, end, whole)
+    start = end
+  }
+  match other {
+    None => Some([winner])
+    Some(p) => Some([winner, p])
+  }
+}

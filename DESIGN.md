@@ -167,10 +167,33 @@ Final timestamp bounds, shift limit and cross-cut order are checked after
 ranking. An unsafe winner never silently falls back to another fit.
 
 The search is exhaustive within these rules and may branch exponentially.
-The grid and chapter limits bound storage. Eight million work units cover
+Store exact end cells only for reachable boundaries. In each row, sweep
+these ends in sorted order up to each start inside the shift window.
+Include ends before the window since a cut may skip reference material.
+Discard the row after expansion. A branching section stops with a limit
+error if a 257th group needs evaluation. Eight million work units cover
 extension attempts and endpoint groups visited for fitting. Exhaustion
 returns a limit error without publishing an incomplete optimum. Tests
 compare both costs with exhaustive cut enumeration on small regular grids.
+
+### Forced one-to-one runs
+
+Without bridges, equal lengths and no joinable target pair imply that
+every match consumes exactly one cue per track. A reference skip or
+extra reference cue would leave too few for the remaining targets.
+Split at adjacent endpoint deltas impossible within the rate and error
+bounds. In each block, scan prefixes and suffixes with integer envelopes
+of intercept votes and negated votes. Increasing endpoint times let us
+remove dominated lines at the tail. Binary search for the active line at
+each trial ppm gives O(n log n log 120001) time and O(n) space.
+Reversing both coordinates allows the same scan on suffixes.
+
+Each admissible whole block costs at most 1500. Any admissible two-way
+split costs 2400–3000, below the 3600 minimum for three sections. Thus
+the runner-up replaces exactly one block with its cheapest split. Fall
+back to general search when a whole block fails or clipping could hide
+a three-way alternative. Tests compare both scans to direct minimax fits
+and exercise 10000 cues plus a separate 1200-cue split/merge workload.
 
 ## Constrained gaps and timing uncertainty
 

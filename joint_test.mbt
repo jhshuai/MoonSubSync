@@ -44,7 +44,7 @@ test "near duplicates block, even if one route has lower residual" {
 ///|
 test "joint limits and no fit never return a partial output" {
   let t = scene(0, 5000, 1500)
-  let too_many = Array::makei(241, i => cue(i * 2000, 1500))
+  let too_many = Array::makei(10001, i => cue(i * 2000, 1500))
   assert_true(
     (Some(@moonsubsync.align_joint(t, too_many)) catch { _ => None }) is None,
   )
@@ -67,4 +67,51 @@ test "adjacent sections with crossing projected edges require review" {
   let plan = @moonsubsync.align_joint(r, t)
   assert_eq(plan.report().sections.length(), 2)
   assert_true(plan.report().blockers.any(s => s.contains("overlap")))
+}
+
+///|
+test "ten thousand cues with forced edits retain a real runner up" {
+  let t = Array::makei(10000, i => cue(i * 4000, 1000))
+  let r = Array::makei(10000, i => cue(i * 4000 + i / 2500 * 2000, 1000))
+  let plan = @moonsubsync.align_joint(r, t)
+  let e = plan.report()
+  assert_true(e.cost == Some(4800))
+  assert_true(e.alternate_cost == Some(6000))
+  assert_eq(e.alternate_sections.length(), 5)
+  assert_true(plan.apply(t) == r)
+}
+
+///|
+test "sparse rows retain skipped ends across window changes and split cues" {
+  let t = Array::makei(1200, i => cue(i * 5000, 1300))
+  let r = []
+  let expected = []
+  for i, x in t {
+    let start = x.start_ms + i / 12 % 2 * 1000
+    expected.push(cue(start, 1300))
+    if i % 12 == 0 {
+      r.push(cue(start, 500))
+      r.push(cue(start + 600, 700))
+    } else {
+      r.push(cue(start, 1300))
+    }
+  }
+  let plan = @moonsubsync.align_joint(r, t, max_shift_ms=1100)
+  assert_eq(plan.report().sections.length(), 100)
+  assert_true(plan.apply(t) == expected)
+}
+
+///|
+test "branching depth is explicit and a subsequent bounded fit recovers" {
+  let a = Array::makei(260, i => cue(i * 4000, 1000))
+  let b = a + [cue(1200000, 1000)]
+  let blocked = try {
+    ignore(@moonsubsync.align_joint(b, a, max_shift_ms=0))
+    false
+  } catch {
+    @moonsubsync.LimitExceeded(_) => true
+    _ => false
+  }
+  assert_true(blocked)
+  assert_true(@moonsubsync.align_joint(a, a).apply(a) == a)
 }

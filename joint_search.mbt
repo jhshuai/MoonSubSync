@@ -47,7 +47,7 @@ priv struct JointSearch {
   window : Int32
   bridge : Bool
   grid : PinGrid
-  table : Array[Array[Route]]
+  table : Array[Map[Int32, Array[Route]]]
   mut remaining : Int32
 }
 
@@ -66,7 +66,13 @@ fn JointSearch::charge(
 
 ///|
 fn JointSearch::cell(self : JointSearch, i : Int32, j : Int32) -> Array[Route] {
-  self.table[i * (self.r.length() + 1) + j]
+  let row = self.table[i]
+  if row.get(j) is Some(found) {
+    return found
+  }
+  let cell = []
+  row[j] = cell
+  cell
 }
 
 ///|
@@ -131,6 +137,11 @@ fn JointSearch::explore(
     }
     if !possible_delta(r.end_ms - r.start_ms, t.end_ms - t.start_ms) {
       continue
+    }
+    if links.length() >= 256 {
+      raise LimitExceeded(
+        "branching section exceeds 256 groups; split inside a verified continuous passage",
+      )
     }
     refs.push(r)
     times.push(t)
@@ -221,6 +232,9 @@ fn search_joint(
   bridge : Bool,
   grid : PinGrid,
 ) -> Array[Route] raise SyncError {
+  if !bridge && forced_diagonal(r, t, window, grid) is Some(routes) {
+    return routes
+  }
   let search = JointSearch::{
     r,
     t,
@@ -228,26 +242,43 @@ fn search_joint(
     bridge,
     grid,
     remaining: 8000000,
-    table: Array::makei((r.length() + 1) * (t.length() + 1), _ => []),
+    table: Array::makei(t.length() + 1, _ => Map([])),
   }
   search.cell(0, 0).push({ cost: 0, previous: None, section: None, })
   let links = []
   let refs = []
   let times = []
-  for i in 0..<t.length() {
-    let prefix = []
-    for j in 0..<r.length() {
-      for path in search.cell(i, j) {
-        retain(prefix, path)
-      }
-      if !prefix.is_empty() {
-        search.explore(prefix, i, j, links, refs, times, 0, -1)
-      }
+  let mut first = 0
+  for i, x in t {
+    let row = search.table[i]
+    if row.is_empty() {
+      continue
     }
+    let ends = row.keys().collect()
+    ends.sort()
+    while first < r.length() && r[first].start_ms < x.start_ms - window {
+      first += 1
+    }
+    let mut pos = 0
+    let prefix = []
+    for j = first.max(ends[0])
+        j < r.length() && r[j].start_ms <= x.start_ms + window
+        j = j + 1 {
+      while pos < ends.length() && ends[pos] <= j {
+        for path in row[ends[pos]] {
+          retain(prefix, path)
+        }
+        pos += 1
+      }
+      search.explore(prefix, i, j, links, refs, times, 0, -1)
+    }
+    row.clear()
   }
   let result = []
-  for j in 0..<(r.length() + 1) {
-    for path in search.cell(t.length(), j) {
+  let ends = search.table[t.length()].keys().collect()
+  ends.sort()
+  for j in ends {
+    for path in search.table[t.length()][j] {
       retain(result, path)
     }
   }

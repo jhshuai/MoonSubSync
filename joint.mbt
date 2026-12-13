@@ -146,11 +146,6 @@ pub fn align_joint(
   if max_shift_ms < 0 || max_shift_ms > 359999999 {
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
-  if target.length() > 240 || target.length() * reference.length() > 500000 {
-    raise LimitExceeded(
-      "joint search requires chapters of at most 240 target cues and 500000 grid cells",
-    )
-  }
   let grid = pin_grid(pins, reference.length(), target.length())
   let routes = search_joint(reference, target, max_shift_ms, bridge, grid)
   let alternate_sections = if routes.length() > 1 {

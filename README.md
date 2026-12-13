@@ -121,9 +121,12 @@ both parts of a split. Extra reference passages can fall between sections.
 Check `unmatched_reference` before using the result. Near-tied paths and
 invalid projected intervals block export.
 
-Use chapters of at most 240 target cues and 500000 target × reference
-positions. Dense inputs can still reach a work limit. Split at a known
-edit instead of assuming a partial result. See [search rules](DESIGN.md).
+Joint search accepts up to 10000 cues per track. Use a realistic
+`--max-shift-ms` to limit candidate starts. A forced one-to-one alignment
+can use the full length in one section. General branching search allows
+256 matched groups per continuous section and eight million work units.
+A limit error means no optimum was returned. Split within a verified
+passage or narrow the window. See [search rules](DESIGN.md).
 
 Run `moon run scripts/e2e.mbtx -- wasm` to reproduce a mixed case. It
 splits one English cue and stretches the Spanish timestamps by 25/24 and
