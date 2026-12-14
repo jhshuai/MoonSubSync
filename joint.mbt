@@ -28,6 +28,8 @@ pub struct JointReport {
   alternate_cost : Int32?
   alternate_sections : Array[JointSection]
   pins : Array[CuePin]
+  cuts : Array[CuePin]
+  distinguishing_cuts : Array[CuePin]
   distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
@@ -60,6 +62,8 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
     sections: copy_sections(e.sections),
     alternate_sections: copy_sections(e.alternate_sections),
     pins: e.pins.copy(),
+    cuts: e.cuts.copy(),
+    distinguishing_cuts: e.distinguishing_cuts.copy(),
     distinguishing_starts: e.distinguishing_starts.copy(),
     unmatched_reference: e.unmatched_reference.copy(),
     interpolated: e.interpolated.copy(),
@@ -134,7 +138,8 @@ fn joint_project(
 
 ///|
 /// Fit a chapter of edited material with unknown cue splits and per-section
-/// clock rates. Call report() to inspect cuts and competing explanations.
+/// clock rates. Each cuts~ pair forces a new section at that group start.
+/// Call report() to inspect cuts and competing explanations.
 ///
 /// ```mbt check
 /// test {
@@ -153,13 +158,14 @@ pub fn align_joint(
   bridge~ : Bool = false,
   curve~ : Bool = false,
   pins~ : Array[CuePin] = [],
+  cuts~ : Array[CuePin] = [],
 ) -> JointPlan raise SyncError {
   validate(reference, "reference")
   validate(target, "target")
   if max_shift_ms < 0 || max_shift_ms > 359999999 {
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
-  let grid = pin_grid(pins, reference.length(), target.length())
+  let grid = pin_grid(pins, reference.length(), target.length(), cuts~)
   let routes = search_joint(
     reference, target, max_shift_ms, bridge, grid, curve,
   )
@@ -171,7 +177,11 @@ pub fn align_joint(
   let sections = if routes.is_empty() { [] } else { routes[0].trace() }
   let distinguishing_starts = differing_starts(sections, alternate_sections)
   let blockers = []
-  if routes.is_empty() && !pins.is_empty() {
+  if routes.is_empty() && !cuts.is_empty() {
+    blockers.push(
+      "no complete fit respects the cuts; verify group starts and allow four groups over ten seconds per section",
+    )
+  } else if routes.is_empty() && !pins.is_empty() {
     blockers.push(
       "no complete fit respects the supplied pins; check the positions and shift window",
     )
@@ -182,7 +192,7 @@ pub fn align_joint(
   } else if routes.length() > 1 && routes[1].cost - routes[0].cost <= 100 {
     blockers.push(
       if distinguishing_starts.is_empty() {
-        "ambiguous joint fit; inspect the competing cuts or split at a verified edit"
+        "ambiguous joint fit; inspect distinguishing_cuts and supply a verified cut"
       } else {
         "ambiguous joint fit; compare alternate_sections and pin a verified corresponding group start"
       },
@@ -204,7 +214,9 @@ pub fn align_joint(
   }
   let corrected = joint_project(sections, target, max_shift_ms, blockers)
   let evidence = JointReport::{
-    pins: grid.sorted,
+    pins: grid.sorted.filter(p => !grid.breaks[p.target]),
+    cuts: grid.sorted.filter(p => grid.breaks[p.target]),
+    distinguishing_cuts: differing_cuts(sections, alternate_sections),
     alternate_sections,
     distinguishing_starts,
     sections,

@@ -39,8 +39,8 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --joint [--bridge] [--pin T:R]...] [--max-shift-ms N]
+moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
@@ -289,3 +289,21 @@ a 5 ms regression threshold and checks the non-timing lines exactly.
 The solver's general fit limit remains 75 ms. The synthetic long-track
 tests also exercise 10000 accelerating cues and a separate 1200-cue
 sequence with 60 speed ramps, edits and split reference cues.
+
+## Resolve a known edit
+
+When the two best routes have the same group starts but different cuts,
+inspect `distinguishing_cuts`. Verify where the new edition changes clock
+before supplying a boundary. For example, this starts a new section at
+the thirteenth cue on both tracks.
+
+```sh
+moon run cmd/moonsubsync --target wasm -- inspect examples/sintel/reference.srt examples/sintel/delayed.srt --joint --cut 13:13
+```
+
+`--pin` requires a match. `--cut` also forces a new section at that match.
+Repeat either option before the shift limit. The library equivalent is
+`align_joint(r, t, cuts=[{target: 12, reference: 12}])`. Positions in the
+API and JSON start at zero. A cut includes its own pin, so do not repeat
+the pair. Neither track may start at the cut. Each resulting section
+still needs four matched groups spanning at least ten target seconds.

@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, curve? : Bool, pins? : Array[CuePin]) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, curve? : Bool, pins? : Array[CuePin], cuts? : Array[CuePin]) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
@@ -99,6 +99,8 @@ pub struct JointReport {
   alternate_cost : Int32?
   alternate_sections : Array[JointSection]
   pins : Array[CuePin]
+  cuts : Array[CuePin]
+  distinguishing_cuts : Array[CuePin]
   distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]

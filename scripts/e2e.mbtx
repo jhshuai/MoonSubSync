@@ -210,6 +210,21 @@ async fn main {
     create_mode=CreateNew,
   )
   defer @fs.remove(mixed, allow_missing=true)
+  let checked_cut = [
+    "align", split, mixed, "-o", mixed_out, "--joint", "--pin", "1:1", "--cut",
+  ]
+  ignore(invoke(target, [..checked_cut, "2:3"], 2))
+  guard @json.parse(invoke(target, [..checked_cut, "13:14"], 0))
+    is {
+      "cuts": Array(
+        [{ "target": Number(12, ..), "reference": Number(13, ..), .. }],
+      ),
+      ..
+    } else {
+    fail("missing verified cut")
+  }
+  assert_eq(@fs.read_binary(mixed_out), @fs.read_binary(golden))
+  @fs.remove(mixed_out)
   let joint = invoke(
     target,
     ["align", split, mixed, "-o", mixed_out, "--joint"],

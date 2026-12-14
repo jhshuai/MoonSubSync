@@ -1,7 +1,7 @@
 ///|
 let usage =
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R]...] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -51,7 +51,7 @@ fn pin_number(s : StringView) -> Int32 raise CliError {
   for c in s {
     if c < '0' || c > '9' {
       raise Message(
-        "use --pin TARGET:REFERENCE with positive decimal positions",
+        "use --pin or --cut TARGET:REFERENCE with positive decimal positions",
       )
     }
   }
@@ -67,17 +67,21 @@ fn pin_number(s : StringView) -> Int32 raise CliError {
 ///|
 fn read_pins(
   command : Array[String],
-) -> (Array[String], Array[@sync.CuePin]) raise CliError {
+) -> (Array[String], Array[@sync.CuePin], Array[@sync.CuePin]) raise CliError {
   let pins = []
+  let cuts = []
   let mut end = command.length()
-  while end >= 2 && command[end - 2] == "--pin" {
+  while end >= 2 && (command[end - 2] == "--pin" || command[end - 2] == "--cut") {
     guard command[end - 1].split_once(":") is Some((t, r)) else {
-      raise Message("use --pin TARGET:REFERENCE, for example --pin 3:12")
+      raise Message(
+        "use --pin or --cut TARGET:REFERENCE, for example --pin 3:12",
+      )
     }
-    pins.push(@sync.CuePin::{ target: pin_number(t), reference: pin_number(r), })
+    let list = if command[end - 2] == "--cut" { cuts } else { pins }
+    list.push(@sync.CuePin::{ target: pin_number(t), reference: pin_number(r), })
     end -= 2
   }
-  (command[:end].to_owned(), pins)
+  (command[:end].to_owned(), pins, cuts)
 }
 
 ///|
@@ -95,7 +99,7 @@ async fn run(args : Array[String]) -> Int32 {
     }
     _ => (args, 300000)
   }
-  let (cmd, pins) = read_pins(cmd)
+  let (cmd, pins, cuts) = read_pins(cmd)
   let (cmd, warp) = match cmd {
     [.. rest, "--warp"] => (rest.to_owned(), true)
     _ => (cmd, false)
@@ -115,6 +119,9 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true, false)
     [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
     _ => (cmd, false, false, false)
+  }
+  if !joint && !cuts.is_empty() {
+    raise Message("--cut requires --joint")
   }
   if warp && (joint || grouped || clock) {
     raise Message("use --warp on its own with --pin pairs")
@@ -136,6 +143,7 @@ async fn run(args : Array[String]) -> Int32 {
       max_shift_ms=window,
       bridge~,
       curve~,
+      cuts~,
       pins~,
     )
     let report = plan.report()

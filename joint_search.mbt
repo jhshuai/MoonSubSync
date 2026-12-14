@@ -103,7 +103,8 @@ fn JointSearch::explore(
     self.r.length() - j < self.required[i] {
     return
   }
-  if self.grid.rows[i] != self.grid.columns[j] {
+  if (!links.is_empty() && self.grid.breaks[i]) ||
+    self.grid.rows[i] != self.grid.columns[j] {
     return
   }
   self.charge(1)
@@ -153,7 +154,7 @@ fn JointSearch::explore(
     }
     if links.length() >= 256 {
       raise LimitExceeded(
-        "branching section exceeds 256 groups; split inside a verified continuous passage",
+        "branching section exceeds 256 groups; supply --cut at a verified group start",
       )
     }
     refs.push(r)

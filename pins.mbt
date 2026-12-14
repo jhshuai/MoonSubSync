@@ -13,6 +13,7 @@ priv struct PinGrid {
   rows : Array[Int32]
   columns : Array[Int32]
   sorted : Array[CuePin]
+  breaks : Array[Bool]
 }
 
 ///|
@@ -33,11 +34,24 @@ fn pin_grid(
   pins : Array[CuePin],
   r : Int32,
   t : Int32,
+  cuts~ : Array[CuePin] = [],
 ) -> PinGrid raise SyncError {
-  if pins.length() > r.min(t) {
+  if pins.length() + cuts.length() > r.min(t) {
     raise InvalidTrack("too many pins for the available cue positions")
   }
-  let sorted = pins.copy()
+  let breaks = Array::make(t, false)
+  for cut in cuts {
+    if cut.target <= 0 ||
+      cut.target >= t ||
+      cut.reference <= 0 ||
+      cut.reference >= r {
+      raise InvalidTrack(
+        "cut must start inside both tracks after the first cue",
+      )
+    }
+    breaks[cut.target] = true
+  }
+  let sorted = pins + cuts
   sorted.sort_by_key(p => p.target)
   for i, p in sorted {
     if p.target < 0 || p.target >= t || p.reference < 0 || p.reference >= r {
@@ -51,11 +65,12 @@ fn pin_grid(
         sorted[i - 1].reference >= p.reference
       ) {
       raise InvalidTrack(
-        "pins must be unique and strictly increasing on both tracks",
+        "pins and cuts must be unique and strictly increasing on both tracks",
       )
     }
   }
   {
+    breaks,
     rows: labels(t, sorted.map(p => p.target)),
     columns: labels(r, sorted.map(p => p.reference)),
     sorted,
@@ -133,5 +148,39 @@ fn differing_starts(
     (i == left.length() || right[i].target <= left[i].target) {
     options.push(right[i])
   }
+  options
+}
+
+///|
+/// Find the first boundary present in just one hypothesis and identify
+/// its group start. Shared boundaries cannot resolve a cut-only tie.
+fn differing_cuts(
+  a : Array[JointSection],
+  b : Array[JointSection],
+) -> Array[CuePin] {
+  if a.is_empty() || b.is_empty() {
+    return []
+  }
+  let options = []
+  fn first_unique(
+    left : Array[JointSection],
+    right : Array[JointSection],
+  ) -> Unit {
+    let mut j = 1
+    for i in 1..<left.length() {
+      let p = left[i].links[0]
+      while j < right.length() && right[j].links[0].target < p.target {
+        j += 1
+      }
+      if j == right.length() ||
+        p.target != right[j].links[0].target ||
+        p.reference != right[j].links[0].reference {
+        options.push(CuePin::{ target: p.target, reference: p.reference, })
+        return
+      }
+    }
+  }
+  first_unique(a, b)
+  first_unique(b, a)
   options
 }

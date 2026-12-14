@@ -293,3 +293,14 @@ interval spans a bounded number of groups, giving linear extra work.
 A whole block costs at most 1700 and a split at most 3400, preserving
 the two-section bound. Compare incremental scores with direct fits for
 both directions, all four index phases and perturbed endpoints.
+
+## Required edit boundaries
+
+Merge verified cuts into the sorted correspondence grid. A break flag on
+a target row permits only a fresh search from the paired start. The grid
+prevents joins, bridges and skipped reference material from consuming
+that match. The forced diagonal solver includes each break in its block
+boundaries. Both solvers retain global indices, section costs and the
+second-best route. Projection safety checks still run across boundaries.
+For each competing path, scan the other path's sorted section starts to
+report the first nonshared interior boundary in linear time.

@@ -181,10 +181,13 @@ fn forced_diagonal(
     if (x.start_ms - r[i].start_ms).abs() > window {
       return Some([])
     }
-    if i > 0 &&
-      !possible_delta(
-        r[i].start_ms - r[i - 1].end_ms,
-        x.start_ms - t[i - 1].end_ms,
+    if grid.breaks[i] ||
+      (
+        i > 0 &&
+        !possible_delta(
+          r[i].start_ms - r[i - 1].end_ms,
+          x.start_ms - t[i - 1].end_ms,
+        )
       ) {
       ends.push(i)
     }
