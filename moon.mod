@@ -10,7 +10,7 @@ readme = "README.md"
 
 description = "Infer piecewise subtitle timing corrections from a reference track"
 
-keywords = [ "subtitle", "alignment", "srt", "synchronization" ]
+keywords = [ "subtitle", "alignment", "srt", "webvtt", "synchronization" ]
 
 preferred_target = "wasm"
 

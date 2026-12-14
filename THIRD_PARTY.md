@@ -57,3 +57,12 @@ reference described above. Long-track ramps, repeated passages and
 timing perturbations in the MoonBit tests are generated locally.
 The companion test applies the existing two-delay fixture generator to
 the same credited English subtitle and compares the restoration to it.
+
+## WebVTT
+
+The timing grammar and block layout follow a subset of the
+[W3C WebVTT specification](https://www.w3.org/TR/webvtt1/).
+No specification text, implementation code or test vectors were copied.
+The WebVTT unit fixtures are local. The end-to-end script converts the
+credited Spanish tracks to temporary WebVTT with a header, a comment,
+CRLF, alternate arrow spacing and a cue alignment setting.

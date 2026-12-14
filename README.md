@@ -10,6 +10,21 @@ timing halfway through a film. For smooth speed changes, try
 Use it for tracks with similar cue boundaries. A different script with a
 similar rhythm can still match. Review the inferred anchors before delivery.
 
+## Choose a workflow
+
+Use UTF-8 SRT or [WebVTT](#webvtt-files) in any input role.
+
+| What changed | Suggested first step |
+|---|---|
+| Intro length or several fixed delays | `inspect REF TARGET` |
+| One language splits the same lines | Add `--grouped` |
+| The exact same cues play at a different constant speed | Add `--same-order-clock` |
+| Cuts, changed grouping and gradual drift coexist | Add `--joint --curve` |
+| A short passage is missing from one track | Try `--joint --bridge` and inspect the timing ranges |
+| A repeated passage or edit produces a tie | Verify a [match or cut](#resolve-a-known-edit) |
+| Known corresponding cue pairs on a continuous timeline | [Calibrate with anchors](#calibrate-a-continuous-variable-speed-track) |
+| Several translations share a source timeline | [Transfer a guide correction](#reuse-a-correction-for-another-language) |
+
 ## Try it offline
 
 Use [MoonBit](https://www.moonbitlang.com/download/) with matching core
@@ -40,18 +55,18 @@ experiment. It does not measure accuracy on unrelated translations.
 
 ```text
 moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
 
-The executable package is `cmd/moonsubsync` (Wasm or native). Both commands
+The executable package is `cmd/moonsubsync` (Wasm or native). All commands
 print a JSON report to stdout for valid input. Positions in JSON are
 zero-based, segment endpoints inclusive. Add each signed `shift_ms` to the
 target. Diagnostics use one-based cue numbers. The default search window is
 ±300000 ms. Narrowing it excludes possible matches, so choose a limit based
 on the actual edit.
 
-* **Exit 0** — a supported plan, and for `align`, a newly created output.
+* **Exit 0** — a supported plan, and when requested, a newly created output.
 * **Exit 1** — invalid input, resource limit, bad arguments or I/O failure.
   Use a fresh output path. A failed disk write may leave an incomplete new file.
 * **Exit 2** — review required. Read `blockers`, `unmatched_target`,
@@ -172,7 +187,7 @@ moon run cmd/moonsubsync --target wasm -- align ref.srt target.srt -o out.srt --
 ```
 
 CLI pins use **one-based target:reference positions** in file order, never
-SRT labels. Put them after `--joint` and optional `--bridge`, before the
+cue labels. Put them after `--joint` and optional `--bridge`, before the
 optional search window. The corresponding library argument is
 `pins=[{target: 0, reference: 0}, {target: 12, reference: 12}]`.
 JSON and library indices are zero-based. Each pair fixes the start of
@@ -257,7 +272,7 @@ moon run cmd/moonsubsync --target wasm -- inspect examples/sintel/reference.srt 
 For export use `align REF TARGET -o NEW --warp --pin 1:1 ...`. In MoonBit,
 `fit_warp(reference, target, pins~)` uses zero-based cue indices.
 Inspect `plan.report().knots`, query `plan.project_ms(x)` within the anchor
-range, and call `document.render_warp(plan)` for checked SRT output.
+range, and call `document.render_warp(plan)` for checked output.
 Projection is a diagnostic even when export is blocked. The shift limit
 applies to the projected target endpoints. A continuous cubic cannot
 recover an edit discontinuity. Check the audio between anchors.
@@ -332,3 +347,26 @@ In MoonBit, call `let copy = joint.transfer(companion.track())`, inspect
 `copy.report()`, then call `companion.render_transfer(copy)`. Reuse the
 same joint plan for additional tracks. The Sintel end-to-end script
 uses a delayed Spanish guide to restore the English companion.
+
+## WebVTT files
+
+The CLI detects a `WEBVTT` header with an optional UTF-8 BOM, independent
+of the filename. Use `parse_webvtt(text)` for a library input. All correction
+modes retain the target format. Transfer retains the companion format.
+Choose a matching output extension. For example:
+
+```sh
+moonsubsync inspect reference.srt translation.vtt --joint
+moonsubsync align reference.srt translation.vtt -o fixed.vtt --joint
+```
+
+* Use a one-line header followed by an empty line. Each cue needs text
+  and a timing row with `MM:SS.mmm` or `HH:MM:SS.mmm` endpoints. Use
+  spaces or tabs around the arrow. Blank lines separate blocks.
+* IDs, cue settings, voice tags, line endings, `NOTE` blocks and pre-cue
+  `STYLE` and `REGION` blocks survive unchanged. Settings and markup are
+  opaque. Short timestamps expand if the correction crosses one hour.
+* The same file size, line count and non-overlap limits apply as for SRT.
+  Inline timestamp tags, `X-TIMESTAMP-MAP`, overlapping cues, empty cues
+  and bare carriage returns are rejected. This adapter covers standalone
+  subtitle tracks and does not handle streaming time bases.

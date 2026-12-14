@@ -317,3 +317,13 @@ rounding and cross-section order before export. Assignment is linear in
 cues plus sections, with a binary knot lookup per curved projection.
 Keep this API separate from applying a plan to its original input, whose
 exact timing equality check remains mandatory.
+
+## WebVTT timing adapter
+
+Use the same ordered spans and projection checks as SRT. Split on
+empty lines, distinguish metadata from cue blocks and record the row
+of each timing pair. Preserve each endpoint's original precision and
+hour field independently, the exact separator and the trailing settings.
+Retain all remaining lines verbatim. Reject secondary timing domains
+before matching, since shifting only the cue envelope would leave stale
+internal timestamps. The SRT parser keeps its own strict grammar.

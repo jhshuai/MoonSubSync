@@ -82,6 +82,24 @@ fn inject(
 }
 
 ///|
+fn as_webvtt(source : String) -> String {
+  let lines = ["WEBVTT Sintel", "", "NOTE controlled timestamps", ""]
+  for row in source.split("\n") {
+    if row.split_once(" --> ") is Some((left, right)) {
+      lines.push(
+        left.to_owned().replace(old=",", new=".") +
+        "\t-->  " +
+        right.to_owned().replace(old=",", new=".") +
+        " align:start",
+      )
+    } else {
+      lines.push(row.to_owned())
+    }
+  }
+  lines.join("\r\n")
+}
+
+///|
 async fn invoke(
   target : String,
   args : Array[String],
@@ -369,6 +387,25 @@ async fn main {
   assert_eq(@fs.read_binary(moved), @fs.read_binary(r))
   println(
     "Sintel transfer: Spanish guide restored the companion English track byte for byte",
+  )
+  let vtt = "_build/track-" + target + ".vtt"
+  let corrected_vtt = "_build/track-corrected-" + target + ".vtt"
+  @fs.write_text(vtt, as_webvtt(fixture), create_mode=CreateNew)
+  defer @fs.remove(vtt, allow_missing=true)
+  let vtt_report = invoke(
+    target,
+    ["align", r, vtt, "-o", corrected_vtt, "--joint"],
+    0,
+  )
+  defer @fs.remove(corrected_vtt, allow_missing=true)
+  assert_eq(vtt_report, invoke(target, ["inspect", r, t, "--joint"], 0))
+  assert_eq(@fs.read_text(corrected_vtt), as_webvtt(@fs.read_text(golden)))
+  assert_eq(
+    invoke(target, ["inspect", corrected_vtt, t, "--joint"], 0),
+    vtt_report,
+  )
+  println(
+    "Sintel WebVTT: mixed input formats, CRLF, tabs and settings preserved",
   )
   let args = ["align", r, t, "-o", output]
   let blocked = invoke(target, args + ["--max-shift-ms", "0"], 2)

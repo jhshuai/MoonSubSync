@@ -19,6 +19,8 @@ pub fn fit_warp(Array[Span], Array[Span], pins~ : Array[CuePin], max_shift_ms? :
 
 pub fn parse_srt(String) -> Document raise SyncError
 
+pub fn parse_webvtt(String) -> Document raise SyncError
+
 // Errors
 #derive(@debug.Debug)
 pub suberror SyncError {

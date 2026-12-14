@@ -1,8 +1,9 @@
 ///|
 let usage =
+  #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
   #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-  #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -22,7 +23,7 @@ async fn load(path : String) -> @sync.Document {
   }
   defer input.close()
   if input.kind() != @fs.Regular {
-    raise Message("\{path}: expected a regular SRT file")
+    raise Message("\{path}: expected a regular subtitle file")
   }
   let bytes = @buffer.Buffer()
   while input.read() is Some(block) {
@@ -34,7 +35,14 @@ async fn load(path : String) -> @sync.Document {
   let text = @utf8.decode(bytes.to_bytes(), ignore_bom=false) catch {
     _ => raise Message("\{path}: convert this file to valid UTF-8")
   }
-  @sync.parse_srt(text) catch {
+  let vtt = text.has_prefix("WEBVTT") || text.has_prefix("\u{feff}WEBVTT")
+  try {
+    if vtt {
+      @sync.parse_webvtt(text)
+    } else {
+      @sync.parse_srt(text)
+    }
+  } catch {
     e => raise Message("\{path}: \{e}")
   }
 }

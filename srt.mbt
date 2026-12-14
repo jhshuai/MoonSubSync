@@ -4,6 +4,7 @@ pub struct Document {
   priv lines : Array[String]
   priv positions : Array[Int32]
   priv timings : Array[Span]
+  priv vtt : Array[VttRow]?
 }
 
 ///|
@@ -121,7 +122,7 @@ pub fn parse_srt(text : String) -> Document raise SyncError {
     raise InvalidSrt("incomplete last cue or bare carriage return")
   }
   validate(timings, "SRT")
-  { lines, positions, timings, }
+  { lines, positions, timings, vtt: None, }
 }
 
 ///|
@@ -166,7 +167,17 @@ fn Document::rewrite(
     }
     let row = self.positions[i]
     let suffix = if output[row].has_suffix("\r") { "\r" } else { "" }
-    output[row] = clock(span.start_ms) + " --> " + clock(span.end_ms) + suffix
+    output[row] = match self.vtt {
+      None => clock(span.start_ms) + " --> " + clock(span.end_ms) + suffix
+      Some(layouts) => {
+        let layout = layouts[i]
+        vtt_time(span.start_ms, layout.short_start) +
+        layout.separator +
+        vtt_time(span.end_ms, layout.short_end) +
+        layout.tail +
+        suffix
+      }
+    }
   }
   output.join("\n")
 }
