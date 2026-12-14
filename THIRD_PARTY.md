@@ -55,3 +55,5 @@ fixtures for cubic interpolation are local tests.
 The automatic curve test combines that delay with the split English
 reference described above. Long-track ramps, repeated passages and
 timing perturbations in the MoonBit tests are generated locally.
+The companion test applies the existing two-delay fixture generator to
+the same credited English subtitle and compares the restoration to it.

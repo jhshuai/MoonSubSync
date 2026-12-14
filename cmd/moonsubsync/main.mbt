@@ -1,5 +1,6 @@
 ///|
 let usage =
+  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
   #|moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
   #|moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
@@ -44,6 +45,7 @@ priv enum Correction {
   Scale(@sync.ClockPlan)
   Warp(@sync.WarpPlan)
   Joint(@sync.JointPlan)
+  Transfer(@sync.Document, @sync.TransferPlan)
 }
 
 ///|
@@ -129,6 +131,19 @@ async fn run(args : Array[String]) -> Int32 {
   if !joint && !warp && !pins.is_empty() {
     raise Message("--pin requires --joint or --warp")
   }
+  let (cmd, companion) = match cmd {
+    ["transfer", r, t, c, .. rest] => {
+      if !joint {
+        raise Message("transfer requires --joint")
+      }
+      match rest {
+        [] => (["inspect", r, t], Some(c))
+        ["-o", output] => (["align", r, t, "-o", output], Some(c))
+        _ => raise Message(usage)
+      }
+    }
+    _ => (cmd, None)
+  }
   let (ref_file, target_file, out) = match cmd {
     ["inspect", r, t] => (r, t, None)
     ["align", r, t, "-o", output] => (r, t, Some(output))
@@ -147,7 +162,18 @@ async fn run(args : Array[String]) -> Int32 {
       pins~,
     )
     let report = plan.report()
-    (ToJson::to_json(report), report.blockers, Joint(plan))
+    if companion is Some(path) {
+      let doc = load(path)
+      let transfer = plan.transfer(doc.track())
+      let evidence = transfer.report()
+      let result : Json = {
+        "guide": ToJson::to_json(report),
+        "transfer": ToJson::to_json(evidence),
+      }
+      (result, evidence.blockers, Transfer(doc, transfer))
+    } else {
+      (ToJson::to_json(report), report.blockers, Joint(plan))
+    }
   } else if warp {
     let plan = @sync.fit_warp(
       reference.track(),
@@ -186,6 +212,7 @@ async fn run(args : Array[String]) -> Int32 {
         target.render(@sync.apply_alignment(plan, target.track()))
       Warp(plan) => target.render_warp(plan)
       Scale(plan) => target.render_clock(plan)
+      Transfer(doc, plan) => doc.render_transfer(plan)
       Joint(plan) => target.render_joint(plan)
     }
     @fs.write_binary(path, @utf8.encode(result), create_mode=CreateNew) catch {

@@ -69,6 +69,7 @@ pub struct Document {
 pub fn Document::render(Self, Array[Span]) -> String raise SyncError
 pub fn Document::render_clock(Self, ClockPlan) -> String raise SyncError
 pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
+pub fn Document::render_transfer(Self, TransferPlan) -> String raise SyncError
 pub fn Document::render_warp(Self, WarpPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]
 
@@ -92,6 +93,7 @@ pub struct JointPlan {
 }
 pub fn JointPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn JointPlan::report(Self) -> JointReport
+pub fn JointPlan::transfer(Self, Array[Span]) -> TransferPlan raise SyncError
 
 #derive(Eq, @json.ToJson)
 pub struct JointReport {
@@ -156,6 +158,19 @@ pub struct Segment {
 pub(all) struct Span {
   start_ms : Int32
   end_ms : Int32
+}
+
+pub struct TransferPlan {
+  // private fields
+}
+pub fn TransferPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
+pub fn TransferPlan::report(Self) -> TransferReport
+
+#derive(Eq, @json.ToJson)
+pub struct TransferReport {
+  section_by_cue : Array[Int32?]
+  max_shift_ms : Int32
+  blockers : Array[String]
 }
 
 pub struct WarpPlan {

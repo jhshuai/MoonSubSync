@@ -351,6 +351,25 @@ async fn main {
     fail("unexpected clock fit: " + clock)
   }
   assert_eq(@fs.read_binary(clock_out), @fs.read_binary(golden))
+  let companion = "_build/companion-" + target + ".srt"
+  let moved = "_build/transferred-" + target + ".srt"
+  @fs.write_text(companion, inject(@fs.read_text(r)), create_mode=CreateNew)
+  defer @fs.remove(companion, allow_missing=true)
+  ignore(invoke(target, ["transfer", r, t, r, "-o", moved, "--joint"], 2))
+  assert_false(@fs.exists(moved))
+  let dry = invoke(target, ["transfer", r, t, companion, "--joint"], 0)
+  assert_false(@fs.exists(moved))
+  let done = invoke(
+    target,
+    ["transfer", r, t, companion, "-o", moved, "--joint"],
+    0,
+  )
+  defer @fs.remove(moved, allow_missing=true)
+  assert_eq(dry, done)
+  assert_eq(@fs.read_binary(moved), @fs.read_binary(r))
+  println(
+    "Sintel transfer: Spanish guide restored the companion English track byte for byte",
+  )
   let args = ["align", r, t, "-o", output]
   let blocked = invoke(target, args + ["--max-shift-ms", "0"], 2)
   guard @json.parse(blocked) is { "blockers": Array([_, ..]), .. } else {

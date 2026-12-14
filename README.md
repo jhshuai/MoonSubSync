@@ -39,6 +39,7 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
+moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
 moonsubsync inspect REFERENCE.srt TARGET.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 moonsubsync align REFERENCE.srt TARGET.srt -o NEW.srt [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
@@ -307,3 +308,27 @@ Repeat either option before the shift limit. The library equivalent is
 API and JSON start at zero. A cut includes its own pin, so do not repeat
 the pair. Neither track may start at the cut. Each resulting section
 still needs four matched groups spanning at least ten target seconds.
+
+## Reuse a correction for another language
+
+When several translations use the same cut and clock, choose a guide
+whose timing pattern matches the reference well. A companion may have
+different wording, cue lengths, splits and counts. Verify the common
+source timeline independently. This command cannot detect a wrong edition.
+
+```sh
+moonsubsync transfer reference.srt guide.srt companion.srt --joint --curve
+moonsubsync transfer reference.srt guide.srt companion.srt -o fixed.srt --joint --curve
+```
+
+The first command previews the result. Review the `guide` and
+`transfer.section_by_cue` reports. Each companion cue must lie completely
+inside one guide section, from its first matched start through its last
+matched end. Interior pauses are included. Uncovered cues, ambiguous
+guide fits and invalid output timings block the entire export (exit 2).
+The reported maximum shift covers mapped companion endpoints only.
+
+In MoonBit, call `let copy = joint.transfer(companion.track())`, inspect
+`copy.report()`, then call `companion.render_transfer(copy)`. Reuse the
+same joint plan for additional tracks. The Sintel end-to-end script
+uses a delayed Spanish guide to restore the English companion.

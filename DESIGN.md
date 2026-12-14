@@ -304,3 +304,16 @@ boundaries. Both solvers retain global indices, section costs and the
 second-best route. Projection safety checks still run across boundaries.
 For each competing path, scan the other path's sorted section starts to
 report the first nonshared interior boundary in linear time.
+
+## Companion tracks
+
+Sweep ordered companion spans and the winning guide sections together.
+Advance past a section when its last guide end is at or before the next
+start. Require containment of both endpoints in the remaining section.
+The first and last guide boundaries delimit support, including the full
+extent of a split pair. Never extend a model into a gap between edits.
+Use the same clock projection and shift limit as the guide. Check integer
+rounding and cross-section order before export. Assignment is linear in
+cues plus sections, with a binary knot lookup per curved projection.
+Keep this API separate from applying a plan to its original input, whose
+exact timing equality check remains mandatory.

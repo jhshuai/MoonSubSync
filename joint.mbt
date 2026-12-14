@@ -42,6 +42,7 @@ pub struct JointPlan {
   priv original : Array[Span]
   priv corrected : Array[Span]
   priv evidence : JointReport
+  priv limit : Int32
 }
 
 ///|
@@ -97,6 +98,15 @@ pub fn Document::render_joint(
 }
 
 ///|
+fn JointSection::project(self : JointSection, x : Int32) -> Int32 {
+  if self.knots.is_empty() {
+    rounded_ms(x.to_int64() * self.rate_ppm.to_int64() + self.offset_ticks)
+  } else {
+    cubic_at(self.knots, x)
+  }
+}
+
+///|
 fn joint_project(
   parts : Array[JointSection],
   input : Array[Span],
@@ -106,20 +116,11 @@ fn joint_project(
   let output = []
   let mut previous = 0
   for part in parts {
-    let rate = part.rate_ppm.to_int64()
     let last = part.links[part.links.length() - 1]
     for i = part.links[0].target; i < last.target + last.target_count; i = i + 1 {
       let t = input[i]
-      let start_ms = if part.knots.is_empty() {
-        rounded_ms(t.start_ms.to_int64() * rate + part.offset_ticks)
-      } else {
-        cubic_at(part.knots, t.start_ms)
-      }
-      let end_ms = if part.knots.is_empty() {
-        rounded_ms(t.end_ms.to_int64() * rate + part.offset_ticks)
-      } else {
-        cubic_at(part.knots, t.end_ms)
-      }
+      let start_ms = part.project(t.start_ms)
+      let end_ms = part.project(t.end_ms)
       if start_ms < previous || end_ms <= start_ms || end_ms > 359999999 {
         blockers.push(
           "cue \{i+1}: invalid interval after scaling or overlap across an edit",
@@ -226,5 +227,5 @@ pub fn align_joint(
     cost: routes.get(0).map(p => p.cost),
     alternate_cost: routes.get(1).map(p => p.cost),
   }
-  { original: target.copy(), corrected, evidence, }
+  { original: target.copy(), corrected, evidence, limit: max_shift_ms, }
 }
