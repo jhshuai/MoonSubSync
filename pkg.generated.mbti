@@ -143,6 +143,7 @@ pub struct JointPlan {
 }
 pub fn JointPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn JointPlan::report(Self) -> JointReport
+pub fn JointPlan::reverse_transfer(Self, Array[Span]) -> TransferPlan raise SyncError
 pub fn JointPlan::transfer(Self, Array[Span]) -> TransferPlan raise SyncError
 
 #derive(Eq, @json.ToJson)

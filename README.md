@@ -470,3 +470,12 @@ Inspect the rates and any tie before passing verified `cuts` to
 `align_joint`. A changing speed can also explain a cut. The search rejects
 incomplete paths and stops after 500,000 extensions without returning a
 partial result.
+
+## Move a companion back to the guide
+
+Use `plan.reverse_transfer(companion)` for subtitles authored on the
+corrected timeline. The returned transfer plan supports the usual
+`report`, `apply` and `render_transfer` workflow. Each endpoint must have
+one exact source millisecond inside the same guide section. Rounding
+can skip or duplicate milliseconds, so even a forward projection can
+require manual review on the way back.

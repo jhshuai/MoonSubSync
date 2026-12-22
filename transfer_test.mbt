@@ -64,3 +64,36 @@ test "transfer uses the full cubic and refuses a rounding collapse" {
   let blocked = @moonsubsync.align_joint(b, a).transfer(narrow)
   assert_true((Some(blocked.apply(narrow)) catch { _ => None }) is None)
 }
+
+///|
+test "inverse transfer rejects skipped and repeated milliseconds and recovers" {
+  let t = scene(0, 5000, 1000)
+  for (step, width, y) in [(5200, 1040, 13), (4800, 960, 12)] {
+    let guide = @moonsubsync.align_joint(scene(0, step, width), t)
+    let bad = [cue(y, 500)]
+    let inverse = guide.reverse_transfer(bad)
+    assert_true(
+      inverse.report().blockers.any(x => x.contains("unique inverse")),
+    )
+    assert_true((Some(inverse.apply(bad)) catch { _ => None }) is None)
+    let clean = [cue(0, width)]
+    assert_true(guide.reverse_transfer(clean).apply(clean) == [t[0]])
+  }
+}
+
+///|
+test "reverse companion respects edits and exact nonlinear endpoints" {
+  let t = scene(1000, 5000, 1000) + scene(40000, 5000, 1000)
+  let r = scene(2000, 5000, 1000) + scene(43000, 5000, 1000)
+  let p = @moonsubsync.align_joint(r, t, cuts=[pin(5, 5)])
+  assert_true(p.reverse_transfer(r).apply(r) == t)
+  assert_false(
+    p.reverse_transfer([cue(22000, 22000)]).report().blockers.is_empty(),
+  )
+  let x = Array::makei(24, i => cue(i * 4000, 1000))
+  let y = Array::makei(24, i => quadratic_cue(i * 4000, 0, 4000000L))
+  let curve = @moonsubsync.align_joint(y, x, adaptive=true, max_shift_ms=2500)
+  assert_false(curve.report().sections[0].knots.is_empty())
+  let projected = curve.apply(x)
+  assert_true(curve.reverse_transfer(projected).apply(projected) == x)
+}
