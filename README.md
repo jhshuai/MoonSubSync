@@ -451,3 +451,12 @@ These are diagnostics, not probabilities. Check `blockers` before export.
 A locally supported cue cannot clear a global ambiguity. A review flag alone
 does not change the existing export policy. For example a 60 ms residual
 can deserve inspection within a legal 75 ms fit.
+
+## Repair confirmed reference errors
+
+After verifying the second track and its cue order, call
+`repair_reference(reference, trusted, [4], max_change_ms=500)` for the fifth cue.
+Only flagged endpoints change. Predictions from both sides are weighted by
+support and all repairs are rechecked together. Selected cues must be more
+than four positions apart. The function returns a new track or fails the
+whole batch. Review it before using it as a guide.

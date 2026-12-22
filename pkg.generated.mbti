@@ -23,6 +23,8 @@ pub fn parse_srt(String) -> Document raise SyncError
 
 pub fn parse_webvtt(String) -> Document raise SyncError
 
+pub fn repair_reference(Array[Span], Array[Span], Array[Int32], max_change_ms? : Int32) -> Array[Span] raise SyncError
+
 // Errors
 #derive(@debug.Debug)
 pub suberror SyncError {
