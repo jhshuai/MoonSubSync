@@ -367,6 +367,7 @@ moonsubsync align reference.srt translation.vtt -o fixed.vtt --joint
   `STYLE` and `REGION` blocks survive unchanged. Settings and markup are
   opaque. Short timestamps expand if the correction crosses one hour.
 * The same file size, line count and non-overlap limits apply as for SRT.
-  Inline timestamp tags, `X-TIMESTAMP-MAP`, overlapping cues, empty cues
+  Inline timestamp tags, external `X-TIMESTAMP-MAP` directives, overlapping cues, empty cues
   and bare carriage returns are rejected. This adapter covers standalone
-  subtitle tracks and does not handle streaming time bases.
+  subtitle tracks and does not handle streaming time bases. A literal
+  `X-TIMESTAMP-MAP` in a caption, identifier or comment is preserved.

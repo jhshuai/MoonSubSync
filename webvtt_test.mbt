@@ -72,3 +72,27 @@ test "unsafe secondary clocks, incomplete cues and malformed fields cannot disap
   let doc = @moonsubsync.parse_webvtt("WEBVTT\n\n" + ok)
   assert_eq(doc.render(doc.track()), "WEBVTT\n\n" + ok)
 }
+
+///|
+test "timestamp map text stays opaque outside a header or directive" {
+  let body = "X-TIMESTAMP-MAP\n00:01.000 --> 00:02.000\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0\n"
+  let prefix = "WEBVTT X-TIMESTAMP-MAP\n\nNOTE X-TIMESTAMP-MAP\nX-TIMESTAMP-MAP=example\n\n"
+  let text = prefix + body
+  let doc = @moonsubsync.parse_webvtt(text)
+  assert_eq(doc.render(doc.track()), text)
+  for
+    header in [
+      "WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0\n\n", "WEBVTT\n\nX-TIMESTAMP-MAP=example\n\n",
+    ] {
+    assert_true(
+      (Some(@moonsubsync.parse_webvtt(header + body)) catch { _ => None })
+      is None,
+    )
+  }
+  let moved = doc.render([cue(2000, 1000)])
+  assert_eq(
+    moved,
+    text.replace(old="00:01.000 --> 00:02.000", new="00:02.000 --> 00:03.000"),
+  )
+  assert_true(@moonsubsync.parse_webvtt(moved).track() == [cue(2000, 1000)])
+}

@@ -106,9 +106,9 @@ pub fn parse_webvtt(text : String) -> Document raise SyncError {
       raise LimitExceeded("WebVTT exceeds 200000 lines")
     }
     let clean = if row.has_suffix("\r") { row[:row.length() - 1] } else { row }
-    if clean.contains("\r") || clean.contains("X-TIMESTAMP-MAP") {
+    if clean.contains("\r") {
       raise InvalidTrack(
-        "WebVTT line \{lines.length()+1}: bare CR or external timestamp map is unsupported",
+        "WebVTT line \{lines.length()+1}: bare CR is unsupported",
       )
     }
     lines.push(row.to_owned())
@@ -123,6 +123,10 @@ pub fn parse_webvtt(text : String) -> Document raise SyncError {
   }
   let header = line(0)
   let h = if header.has_prefix("\u{feff}") { header[1:] } else { header }
+  if lines.length() > 1 &&
+    line(1).trim(chars=" \t").has_prefix("X-TIMESTAMP-MAP") {
+    raise InvalidTrack("WebVTT line 2: external timestamp maps are unsupported")
+  }
   if !(h == "WEBVTT" || h.has_prefix("WEBVTT ") || h.has_prefix("WEBVTT\t")) ||
     h.contains("-->") ||
     lines.length() < 2 ||
@@ -145,6 +149,14 @@ pub fn parse_webvtt(text : String) -> Document raise SyncError {
       i += 1
     }
     let first = line(start)
+    // A cue identifier can mention a metadata key. Only a map directive
+    // at a block boundary without a following cue timing is unsafe.
+    if first.trim(chars=" \t").has_prefix("X-TIMESTAMP-MAP=") &&
+      (start + 1 >= i || !line(start + 1).contains("-->")) {
+      raise InvalidTrack(
+        "WebVTT line \{start+1}: external timestamp map outside the header",
+      )
+    }
     let note = first == "NOTE" ||
       first.has_prefix("NOTE ") ||
       first.has_prefix("NOTE\t")
