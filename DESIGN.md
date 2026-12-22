@@ -327,3 +327,15 @@ hour field independently, the exact separator and the trailing settings.
 Retain all remaining lines verbatim. Reject secondary timing domains
 before matching, since shifting only the cue envelope would leave stale
 internal timestamps. The SRT parser keeps its own strict grammar.
+
+## Reversible clock fitting
+
+During branching search, ordered target endpoints add lines to paired
+integer envelopes. Equal-time votes from touching cues keep the dominant
+intercept independently on each side. A journal records removed lines
+and new insertions. Restoring both journal lengths on backtracking
+reinstates the previous breakpoints exactly. Each trial rate requires
+two binary searches, independent of the number of discarded votes.
+The work budget charges envelope mutations, attempted extensions and
+groups visited by the optional nonlinear fit. Direct endpoint scans
+remain the test oracle for clipped and unclipped fits.

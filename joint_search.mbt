@@ -47,6 +47,7 @@ priv struct JointSearch {
   window : Int32
   bridge : Bool
   curve : Bool
+  clock : RollingClock
   grid : PinGrid
   required : Array[Int32]
   table : Array[Map[Int32, Array[Route]]]
@@ -166,33 +167,15 @@ fn JointSearch::explore(
       reference_count: n,
     })
     let penalty = grouping + (m + n - 2) * 180
-    self.charge(links.length())
-    let rate = best_rate(refs, times, 940000, 1060000)
-    let votes = intercepts(refs, times, rate)
-    // A failed affine prefix may still extend to a supported curve.
-    if self.curve || votes.width() <= 150000000L {
+    let mark = self.clock.mark()
+    self.clock.observe(t, r)
+    let after = self.clock.mark()
+    self.charge(after.0 - mark.0 + after.1 - mark.1)
+    let (possible, affine) = self.clock.fit()
+    if self.curve || possible {
       if (gap_at < 0 || links.length() >= gap_at + 2) &&
         links.length() >= 4 &&
         t.end_ms - times[0].start_ms >= 10000 {
-        let clipped = (
-            rate == 940000 &&
-            intercepts(refs, times, rate - 1).width() < votes.width()
-          ) ||
-          (
-            rate == 1060000 &&
-            intercepts(refs, times, rate + 1).width() < votes.width()
-          )
-        let affine = if !clipped && votes.width() <= 150000000L {
-          let offset = votes.low + votes.width() / 2L
-          Some(SectionFit::{
-            rate,
-            offset,
-            error_ms: rounded_ms(votes.high - offset),
-            curved: false,
-          })
-        } else {
-          None
-        }
         let chosen = if self.curve {
           self.charge(links.length())
           automatic_fit(affine, refs, times, links)
@@ -251,6 +234,7 @@ fn JointSearch::explore(
         }
       }
     }
+    self.clock.restore(mark)
     ignore(links.pop())
     ignore(refs.pop())
     ignore(times.pop())
@@ -290,6 +274,7 @@ fn search_joint(
     bridge,
     curve,
     grid,
+    clock: RollingClock::new(),
     remaining: 8000000,
     table: Array::makei(t.length() + 1, _ => Map([])),
   }

@@ -8,19 +8,41 @@ priv struct VoteLine {
 }
 
 ///|
-fn add_line(lines : Array[VoteLine], slope : Int64, bias : Int64) -> Unit {
+fn add_line(
+  lines : Array[VoteLine],
+  slope : Int64,
+  bias : Int64,
+  journal~ : Array[VoteLine?]? = None,
+) -> Unit {
   let mut first = -1000000000000000L
   while lines.length() > 0 {
     let last = lines[lines.length() - 1]
     let d = slope - last.slope
     let a = last.bias - bias
+    // Touching target cues can vote twice at the same timestamp.
+    if d == 0L {
+      if a >= 0L {
+        return
+      }
+      if journal is Some(log) {
+        log.push(Some(last))
+      }
+      ignore(lines.pop())
+      continue
+    }
     // Ceil division. Integer division truncates toward zero.
     let cross = if a > 0L { (a + d - 1L) / d } else { a / d }
     if cross > last.first {
       first = cross
       break
     }
+    if journal is Some(log) {
+      log.push(Some(last))
+    }
     ignore(lines.pop())
+  }
+  if journal is Some(log) {
+    log.push(None)
   }
   lines.push({ slope, bias, first, })
 }
