@@ -460,3 +460,13 @@ Only flagged endpoints change. Predictions from both sides are weighted by
 support and all repairs are rechecked together. Selected cues must be more
 than four positions apart. The function returns a new track or fails the
 whole batch. Review it before using it as a guide.
+
+## Locate cuts in known pairs
+
+`partition_clock(reference, target)` requires identical cue order. Each
+section needs four cues spanning at least ten target seconds. The search
+minimizes section count and then the sum of per-section peak errors.
+Inspect the rates and any tie before passing verified `cuts` to
+`align_joint`. A changing speed can also explain a cut. The search rejects
+incomplete paths and stops after 500,000 extensions without returning a
+partial result.
