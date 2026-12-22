@@ -68,7 +68,10 @@ on the actual edit.
 
 * **Exit 0** — a supported plan, and when requested, a newly created output.
 * **Exit 1** — invalid input, resource limit, bad arguments or I/O failure.
-  Use a fresh output path. A failed disk write may leave an incomplete new file.
+  Use a fresh output path. The CLI creates a sibling `.moonsubsync.part`
+  file exclusively, checks its contents and renames it without replacing
+  an existing destination. On interruption a staging file may remain.
+  Check its ownership before removing it or choose a different path.
 * **Exit 2** — review required. Read `blockers`, `unmatched_target`,
   `rival_anchor` and `segments`. No corrected file is written.
 
@@ -101,7 +104,8 @@ and [algorithm and scenarios](DESIGN.md).
   60000 retained candidates after exact pruning. Split long or repetitive material into chapters.
 * Numbered UTF-8 SRT, strict `HH:MM:SS,mmm --> HH:MM:SS,mmm`, LF or CRLF.
   Preserves BOM, IDs, line breaks, spacing, markup and payload. The CLI
-  allows 8 MiB per file. The parser caps text at 8 Mi UTF-16 units and
+  allows 8 MiB per file, including the final UTF-8 output. Even a
+  preview checks the rendered size and re-parses successful corrections. The parser caps text at 8 Mi UTF-16 units and
   200000 split lines. Bare CR, NUL, timing settings, arrows in body text
   and missing cue separators are rejected.
 * One-to-one, order-preserving pairing by default. Missing reference-only cues are

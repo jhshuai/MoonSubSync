@@ -95,6 +95,41 @@ fn read_pins(
 }
 
 ///|
+/// Own the staging file only after exclusive creation. Close and verify
+/// its bytes before a same-directory, no-replace rename.
+async fn publish(path : String, bytes : Bytes) -> Unit {
+  let temp = path + ".moonsubsync.part"
+  let file = @fs.open(temp, mode=WriteOnly, create_mode=CreateNew) catch {
+    err =>
+      raise Message(
+        "cannot stage \{temp}; choose a fresh writable path: \{err}",
+      )
+  }
+  try {
+    {
+      defer file.close()
+      file.write(bytes)
+    }
+    if @fs.read_binary(temp) != bytes {
+      raise Message("staged output differs from the rendered bytes")
+    }
+    @fs.rename(temp, path, replace=false)
+  } catch {
+    err => {
+      @fs.remove(temp, allow_missing=true) catch {
+        cleanup =>
+          raise Message(
+            "cannot publish \{path}: \{err}. Could not remove \{temp}: \{cleanup}",
+          )
+      }
+      raise Message(
+        "cannot publish \{path}; choose a new writable path: \{err}",
+      )
+    }
+  }
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
@@ -209,25 +244,27 @@ async fn run(args : Array[String]) -> Int32 {
     let report = plan.report()
     (ToJson::to_json(report), report.blockers, Translate(plan))
   }
-  @stdio.stdout.text.write(json.stringify() + "\n")
   if !blockers.is_empty() {
+    @stdio.stdout.text.write(json.stringify() + "\n")
     @stdio.stderr.text.write("review required: " + blockers.join("; ") + "\n")
     return 2
   }
-  if out is Some(path) {
-    let result = match correction {
-      Translate(plan) =>
-        target.render(@sync.apply_alignment(plan, target.track()))
-      Warp(plan) => target.render_warp(plan)
-      Scale(plan) => target.render_clock(plan)
-      Transfer(doc, plan) => doc.render_transfer(plan)
-      Joint(plan) => target.render_joint(plan)
-    }
-    @fs.write_binary(path, @utf8.encode(result), create_mode=CreateNew) catch {
-      e =>
-        raise Message("cannot write \{path}; choose a new writable path: \{e}")
-    }
+  let result = match correction {
+    Translate(plan) =>
+      target.render(@sync.apply_alignment(plan, target.track()))
+    Warp(plan) => target.render_warp(plan)
+    Scale(plan) => target.render_clock(plan)
+    Transfer(doc, plan) => doc.render_transfer(plan)
+    Joint(plan) => target.render_joint(plan)
   }
+  let bytes = @utf8.encode(result)
+  if bytes.length() > 8388608 {
+    raise Message("rendered UTF-8 exceeds 8 MiB; split the track before export")
+  }
+  if out is Some(path) {
+    publish(path, bytes)
+  }
+  @stdio.stdout.text.write(json.stringify() + "\n")
   0
 }
 

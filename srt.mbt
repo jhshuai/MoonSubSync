@@ -179,5 +179,21 @@ fn Document::rewrite(
       }
     }
   }
-  output.join("\n")
+  let text = output.join("\n")
+  if text.length() > 8388608 {
+    raise LimitExceeded(
+      "rendered subtitle exceeds 8 Mi UTF-16 units after timestamp expansion",
+    )
+  }
+  let roundtrip = if self.vtt is Some(_) {
+    parse_webvtt(text)
+  } else {
+    parse_srt(text)
+  }
+  if roundtrip.timings != corrected || roundtrip.positions != self.positions {
+    raise InvalidTrack(
+      "rendered timestamps or cue positions differ from the plan",
+    )
+  }
+  text
 }

@@ -119,6 +119,56 @@ async fn invoke(
 }
 
 ///|
+/// Four short times grow by three ASCII bytes each. Include a two-byte
+/// UTF-8 character to distinguish the CLI byte cap from UTF-16 length.
+async fn check_export(target : String) -> Unit {
+  let stem = "_build/export-" + target
+  let guide = stem + "-ref.vtt"
+  let input = stem + "-in.vtt"
+  let out = stem + "-out.vtt"
+  let part = out + ".moonsubsync.part"
+  let source = "WEBVTT\n\n01:00:10.000 --> 01:00:12.000\nA\n\n01:00:15.000 --> 01:00:17.000\nB\n"
+  let before = "WEBVTT\n\n59:50.000 --> 59:52.000\nA\n\n59:55.000 --> 59:57.000\nB\n"
+  let flags = ["--warp", "--pin", "1:1", "--pin", "2:2"]
+  let align = ["align", guide, input, "-o", out, ..flags]
+  @fs.write_text(guide, source, create_mode=CreateNew)
+  defer @fs.remove(guide, allow_missing=true)
+  guard !@fs.exists(out) && !@fs.exists(part) else {
+    fail("output fixture exists")
+  }
+  let mut padding = "x"
+  for _ in 0..<23 {
+    padding = padding + padding
+  }
+  for extra in [0, 1, 0] {
+    let content = before +
+      "é" +
+      padding[:8388608 - 12 - before.length() - 2 + extra].to_owned()
+    @fs.write_text(input, content, create_mode=CreateNew)
+    defer @fs.remove(input)
+    if extra == 1 {
+      assert_eq(invoke(target, align, 1), "")
+      assert_eq(invoke(target, ["inspect", guide, input, ..flags], 1), "")
+      assert_false(@fs.exists(out))
+    } else {
+      @fs.write_text(part, "occupied", create_mode=CreateNew)
+      assert_eq(invoke(target, align, 1), "")
+      assert_eq(@fs.read_text(part), "occupied")
+      @fs.remove(part)
+      ignore(invoke(target, align, 0))
+      defer @fs.remove(out)
+      assert_eq(@fs.read_binary(out).length(), 8388608)
+      ignore(invoke(target, ["inspect", guide, out, ..flags], 0))
+      assert_eq(invoke(target, align, 1), "")
+      assert_eq(@fs.read_binary(out).length(), 8388608)
+    }
+    assert_false(@fs.exists(part))
+    assert_eq(@fs.read_text(input), content)
+  }
+  println("Export: byte limit, reload, occupied paths and recovery passed")
+}
+
+///|
 async fn main {
   let r = "examples/sintel/reference.srt"
   let t = "examples/sintel/delayed.srt"
@@ -135,6 +185,7 @@ async fn main {
   assert_eq(@fs.read_text(t), fixture)
   let output = "_build/sintel-" + target + ".srt"
   @fs.mkdir("_build", allow_existing=true)
+  check_export(target)
   guard !@fs.exists(output) else {
     fail("choose a clean build directory; output exists")
   }
