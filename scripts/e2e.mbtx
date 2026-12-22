@@ -422,6 +422,13 @@ async fn main {
     is { "interpolated": Array([{ "target": Number(4, ..), .. }]), .. } else {
     fail("expected one interpolated cue")
   }
+  guard @json.parse(bridged) is { "confidence": Array(rows), .. } &&
+    rows.length() == 26 &&
+    rows[4]
+    is { "basis": String("interpolated"), "level": String("inferred"), .. } &&
+    rows[5] is { "basis": String("direct"), .. } else {
+    fail("confidence lost the missing cue or shifted the following link")
+  }
   assert_eq(@fs.read_binary(restored), @fs.read_binary(golden))
   println(
     "Sintel bridge: missing reference cue 5, target retained and restored",

@@ -45,6 +45,7 @@ pub struct JointReport {
   unmatched_reference : Array[Int32]
   internal_breaks : Array[ProjectedBreak]
   gaps : Array[JointGap]
+  confidence : Array[CueConfidence]
   interpolated : Array[Interpolation]
   blockers : Array[String]
 }
@@ -81,6 +82,7 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
     unmatched_reference: e.unmatched_reference.copy(),
     internal_breaks: e.internal_breaks.copy(),
     gaps: e.gaps.copy(),
+    confidence: e.confidence.copy(),
     interpolated: e.interpolated.copy(),
     blockers: e.blockers.copy(),
   }
@@ -263,6 +265,7 @@ pub fn align_joint(
     }
   }
   let evidence = JointReport::{
+    confidence: [],
     internal_breaks,
     pins: grid.sorted.filter(p => !grid.breaks[p.target]),
     cuts: grid.sorted.filter(p => grid.breaks[p.target]),
@@ -276,6 +279,12 @@ pub fn align_joint(
     blockers,
     cost: routes.get(0).map(p => p.cost),
     alternate_cost: routes.get(1).map(p => p.cost),
+  }
+  let evidence = {
+    ..evidence,
+    confidence: cue_evidence(
+      evidence, reference, target, corrected, max_shift_ms,
+    ),
   }
   { original: target.copy(), corrected, evidence, limit: max_shift_ms, }
 }

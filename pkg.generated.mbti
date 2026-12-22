@@ -72,6 +72,21 @@ pub struct ClockWitness {
 }
 
 #derive(Eq, @json.ToJson)
+pub struct CueConfidence {
+  target : Int32
+  section : Int32?
+  basis : String
+  level : String
+  link : JointLink?
+  start_error_ms : Int32?
+  end_error_ms : Int32?
+  neighborhood : TimingCheck?
+  interpolation : Interpolation?
+  alternate_link_changed : Bool?
+  alternate_delta_ms : Int32?
+}
+
+#derive(Eq, @json.ToJson)
 pub(all) struct CuePin {
   target : Int32
   reference : Int32
@@ -131,6 +146,7 @@ pub struct JointReport {
   unmatched_reference : Array[Int32]
   internal_breaks : Array[ProjectedBreak]
   gaps : Array[JointGap]
+  confidence : Array[CueConfidence]
   interpolated : Array[Interpolation]
   blockers : Array[String]
 }

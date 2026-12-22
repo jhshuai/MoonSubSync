@@ -408,3 +408,21 @@ one another on both boundaries and to miss that endpoint by more than
 explains the cue, report a possible regime change. Other disagreements
 remain unresolved. No observation is removed from the alignment. The
 fixed neighborhood bounds total diagnostic work linearly in cue count.
+
+## Cue evidence
+
+Index the two retained routes by original target position. Compare the full
+group identity (both starts and both widths) separately from the maximum
+absolute endpoint displacement in milliseconds. Both comparisons are absent
+without a runner-up. A gap on both paths has unchanged identity, though its
+projected time can differ. A margin of at most 100 cost units activates the
+local ambiguity warning. More expensive alternatives remain visible. This
+compares only the two retained solutions and cannot establish uniqueness.
+
+Each matched envelope is withheld once from its neighborhood check. All
+pieces share that check and the larger outer error for classification.
+Only the first and last pieces carry the corresponding observed errors.
+The 50 ms warning leaves 25 ms of headroom under the fitting tolerance.
+Local affine disagreement can reflect acceleration as well as bad timing.
+The pass uses linear storage and bounded neighbor windows, with two endpoint
+projections per alternate cue. It never feeds the diagnosis back into fitting.

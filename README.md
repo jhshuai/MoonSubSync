@@ -428,3 +428,26 @@ Any suspect, change or unresolved interior returns 2. Edge entries alone
 do not change the exit status. Inspect both tracks to identify which
 one needs editing. Equal counts alone do not establish correspondence.
 Run `moon run scripts/e2e.mbtx -- wasm` for a controlled 350 ms error.
+
+## Review individual matches
+
+Read `plan.report().confidence` or the joint CLI JSON in target order.
+For example, filter with `jq '.confidence[] | select(.level == "review")'`.
+Indices start at zero. A row includes the matching group, its section and
+signed endpoint errors in ms (reference minus projection). Internal boundaries
+of a split have no observation. A missing reference has an interpolation
+range instead. Neighborhood evidence compares the group against independent
+clocks fitted on either side, within the same section. Its indices count groups.
+
+| Level | Interpretation, in priority order |
+| --- | --- |
+| unavailable | No complete path |
+| review | A near tie changes this link or moves an endpoint over 75 ms, a group endpoint misses by over 50 ms, or interior neighbors fail to confirm the group |
+| inferred | Grouped correspondence or interpolation without the above warnings |
+| limited | Direct match within three groups of a section edge |
+| supported | Direct match corroborated by both local clocks |
+
+These are diagnostics, not probabilities. Check `blockers` before export.
+A locally supported cue cannot clear a global ambiguity. A review flag alone
+does not change the existing export policy. For example a 60 ms residual
+can deserve inspection within a legal 75 ms fit.
