@@ -86,6 +86,7 @@ fn RollingClock::fit(self : RollingClock) -> (Bool, SectionFit?) {
       rate: lo,
       offset,
       error_ms: rounded_ms(v.high - offset),
+      adaptive: false,
       curved: false,
     }),
   )

@@ -54,9 +54,9 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). All commands
@@ -397,3 +397,14 @@ Only the outer boundaries are observations. The selected clock maps
 each original cue separately. Review `internal_breaks` for the projected
 end and following start inside a target group. Pinning an interior cue
 prevents that group. The library option is `regroup=true`.
+
+## Adaptive drift
+
+Use `inspect REF TARGET --joint --adaptive` or
+`align_joint(r, t, adaptive=true)` when fixed control positions fall on
+unrepresentative cue durations. This selects the curve mode automatically.
+The CLI accepts one of `--adaptive` and `--curve`. In the library adaptive
+takes precedence. Inspect `sections[].knots` and `max_error_ms` before export.
+All matched outer boundaries still count toward the 75 ms cap. A bad
+endpoint can still force a cut or block the fit. The previous modes retain
+their default behavior.

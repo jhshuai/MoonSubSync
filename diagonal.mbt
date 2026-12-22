@@ -64,6 +64,7 @@ fn upper_at(lines : Array[VoteLine], p : Int64) -> Int64 {
 
 ///|
 priv struct SectionFit {
+  adaptive : Bool
   curved : Bool
   rate : Int32
   offset : Int64
@@ -133,6 +134,7 @@ fn scan_diagonal(
     }
     let offset = votes.low + votes.width() / 2L
     out[if reverse { i } else { i + 1 }] = Some({
+      adaptive: false,
       curved: false,
       rate: lo,
       offset,
@@ -159,7 +161,9 @@ fn diagonal_edge(
   }
   let section = JointSection::{
     links,
-    knots: if fit.curved {
+    knots: if fit.adaptive {
+      adaptive_knots(links, r, t)
+    } else if fit.curved {
       section_knots(links, r, t)
     } else {
       []
@@ -185,6 +189,7 @@ fn fixed_groups(
   groups : Array[JointLink],
   grid : PinGrid,
   curve : Bool,
+  adaptive : Bool,
 ) -> Array[Route]? {
   let n = groups.length()
   let refs = groups.map(g => envelope_at(r, g.reference, g.reference_count))
@@ -211,12 +216,16 @@ fn fixed_groups(
     let a = refs[start:end].to_owned()
     let b = times[start:end].to_owned()
     let left = scan_diagonal(a, b, false)
-    if curve {
+    if adaptive {
+      adaptive_scan(a, b, false, left)
+    } else if curve {
       scan_curves(a, b, start, false, left, groups=Some(groups))
     }
     guard left[end - start] is Some(whole) else { return None }
     let right = scan_diagonal(a, b, true)
-    if curve {
+    if adaptive {
+      adaptive_scan(a, b, true, right)
+    } else if curve {
       scan_curves(a, b, start, true, right, groups=Some(groups))
     }
     let mut split = None

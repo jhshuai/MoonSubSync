@@ -155,6 +155,7 @@ fn joint_project(
 /// Fit a chapter of edited material with unknown cue splits and per-section
 /// clock rates. Each cuts~ pair forces a new section at that group start.
 /// With bridge=true, max_gaps~ limits separate interior omissions per section.
+/// Use adaptive=true for residual-driven knot placement instead of fixed spacing.
 /// Enable regroup~ for 1:3, 3:1 and 2:2 outer-envelope matching.
 /// Call report() to inspect cuts and competing explanations.
 ///
@@ -176,6 +177,7 @@ pub fn align_joint(
   max_gaps~ : Int32 = 1,
   regroup~ : Bool = false,
   curve~ : Bool = false,
+  adaptive~ : Bool = false,
   pins~ : Array[CuePin] = [],
   cuts~ : Array[CuePin] = [],
 ) -> JointPlan raise SyncError {
@@ -195,6 +197,7 @@ pub fn align_joint(
     bridge,
     grid,
     curve,
+    adaptive~,
     regroup~,
     max_gaps~,
   )

@@ -1,9 +1,9 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
-  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -162,9 +162,10 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--bridge"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
-  let (cmd, curve) = match cmd {
-    [.. rest, "--curve"] => (rest.to_owned(), true)
-    _ => (cmd, false)
+  let (cmd, curve, adaptive) = match cmd {
+    [.. rest, "--adaptive"] => (rest.to_owned(), false, true)
+    [.. rest, "--curve"] => (rest.to_owned(), true, false)
+    _ => (cmd, false, false)
   }
   let (cmd, regroup) = match cmd {
     [.. rest, "--regroup"] => (rest.to_owned(), true)
@@ -176,7 +177,7 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
     _ => (cmd, false, false, false)
   }
-  if !joint && (regroup || curve || bridge) {
+  if !joint && (regroup || curve || bridge || adaptive) {
     raise Message("use --joint before --regroup, --curve or --bridge")
   }
   if !joint && !cuts.is_empty() {
@@ -217,6 +218,7 @@ async fn run(args : Array[String]) -> Int32 {
       max_gaps~,
       regroup~,
       curve~,
+      adaptive~,
       cuts~,
       pins~,
     )

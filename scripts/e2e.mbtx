@@ -256,6 +256,16 @@ async fn main {
     fail("missing triple")
   }
   assert_eq(@fs.read_binary(triple_out), @fs.read_binary(golden))
+  let adaptive = invoke(
+    target,
+    ["inspect", split, curved, "--joint", "--adaptive"],
+    0,
+  )
+  guard @json.parse(adaptive)
+    is { "sections": Array([{ "knots": Array(control), .. }]), .. } &&
+    control.length() >= 3 else {
+    fail("expected adaptive curve")
+  }
   let auto_out = "_build/automatic-" + target + ".srt"
   let auto = invoke(
     target,

@@ -40,7 +40,9 @@ fn StoredSection::expand(
         rate_ppm: fit.rate,
         offset_ticks: fit.offset,
         max_error_ms: fit.error_ms,
-        knots: if fit.curved {
+        knots: if fit.adaptive {
+          adaptive_knots(links, r, t)
+        } else if fit.curved {
           section_knots(links, r, t)
         } else {
           []
@@ -95,6 +97,7 @@ priv struct JointSearch {
   max_gaps : Int32
   shapes : Array[(Int32, Int32)]
   curve : Bool
+  adaptive : Bool
   clock : RollingClock
   grid : PinGrid
   latest : Array[Int32]
@@ -230,6 +233,7 @@ fn JointSearch::explore(
   let links = []
   let refs = []
   let times = []
+  let paths = []
   let mut chain : Chain? = None
   while stack.pop() is Some(step) {
     match step {
@@ -240,6 +244,9 @@ fn JointSearch::explore(
         ignore(links.pop())
         ignore(refs.pop())
         ignore(times.pop())
+        if self.adaptive {
+          ignore(paths.pop())
+        }
         if chain is Some(item) {
           chain = item.prior
         }
@@ -258,6 +265,10 @@ fn JointSearch::explore(
         links.push(link)
         refs.push(r)
         times.push(t)
+        if self.adaptive {
+          self.charge(27)
+          paths.push(extend_arcs(refs, times, paths, paths.length(), false))
+        }
         self.clock.observe(t, r)
         let after = self.clock.mark()
         self.charge(after.0 - mark.0 + after.1 - mark.1)
@@ -274,8 +285,18 @@ fn JointSearch::explore(
           let chosen = if self.curve &&
             len >= 8 &&
             !(affine is Some(a) && a.price() <= 1400) {
-            self.charge(len)
-            automatic_fit(affine, refs, times, links)
+            if self.adaptive {
+              self.charge(27)
+              adaptive_choice(
+                affine,
+                refs[0],
+                times[0],
+                extend_arcs(refs, times, paths, len, true).error_ms,
+              )
+            } else {
+              self.charge(len)
+              automatic_fit(affine, refs, times, links)
+            }
           } else {
             affine
           }
@@ -337,6 +358,7 @@ fn search_joint(
   curve : Bool,
   regroup~ : Bool = false,
   max_gaps~ : Int32 = 1,
+  adaptive~ : Bool = false,
   budget~ : Int32 = 8000000,
   prune~ : Bool = true,
 ) -> Array[Route] raise SyncError {
@@ -362,7 +384,8 @@ fn search_joint(
     } else {
       0
     },
-    curve,
+    curve: curve || adaptive,
+    adaptive,
     grid,
     clock: RollingClock::new(),
     remaining: budget,
@@ -374,7 +397,7 @@ fn search_joint(
       return []
     }
     if search.unique_groups() is Some(groups) &&
-      fixed_groups(r, t, groups, grid, curve) is Some(routes) {
+      fixed_groups(r, t, groups, grid, curve, adaptive) is Some(routes) {
       return routes
     }
   }

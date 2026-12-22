@@ -81,6 +81,7 @@ fn prefer_curve(
     offset: first.reference_ms.to_int64() * 1000000L -
     first.target_ms.to_int64() * first.rate_ppm.to_int64(),
     error_ms: error,
+    adaptive: false,
     curved: true,
   }
   if affine is Some(other) && other.price() <= fit.price() {

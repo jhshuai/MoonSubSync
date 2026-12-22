@@ -373,3 +373,22 @@ therefore win over an equally accurate 2:2 envelope. A group cannot hide
 a pinned start or cut on either axis. The suffix bound considers triples
 when enabled, so a valid 3:1 suffix cannot be pruned by a pair-only bound.
 No reference interior boundary is copied onto a translated cue.
+
+## Adaptive knot placement
+
+Within each proposed section the vertices are matched group starts and
+the final group end. Each arc covers 2–7 groups, checks the existing
+derivative certificate and measures both boundaries of every group.
+Eight groups are required, guaranteeing an interior control. Minimize
+the largest rounded arc error by taking the minimum over predecessors
+of the larger of their path error and the new arc error. At equal cost
+prefer the longer incoming arc. Keep the usual affine preference and
+curve penalty. A prefix ending on a cue end requires a separate terminal
+arc from the one used to continue to the next start.
+
+Branching search pushes and pops one prefix score per extension. Each
+scan examines at most 27 group intervals per vertex and direction.
+Fixed correspondences evaluate all prefixes and suffixes in linear
+additional time. Reconstruct the winning and competing controls with
+the same forward recurrence. This optimum is over the specified control
+graph, not arbitrary splines.

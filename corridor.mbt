@@ -168,7 +168,13 @@ fn floor_pair(
     }
     if valid {
       let links = groups.map(g => JointLink::{ ..g, reference: g.target + j, })
-      let fit = SectionFit::{ rate: p, offset, error_ms: 0, curved: false, }
+      let fit = SectionFit::{
+        rate: p,
+        offset,
+        error_ms: 0,
+        adaptive: false,
+        curved: false,
+      }
       found.push(diagonal_edge(r, t, links, root, 0, n, fit))
       if found.length() == 2 {
         return Some(found)

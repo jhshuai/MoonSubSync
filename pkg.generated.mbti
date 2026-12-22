@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, max_gaps? : Int32, regroup? : Bool, curve? : Bool, pins? : Array[CuePin], cuts? : Array[CuePin]) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, max_gaps? : Int32, regroup? : Bool, curve? : Bool, adaptive? : Bool, pins? : Array[CuePin], cuts? : Array[CuePin]) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
