@@ -229,6 +229,33 @@ async fn main {
   )
   @fs.write_text(split, divided, create_mode=CreateNew)
   defer @fs.remove(split, allow_missing=true)
+  let triple = "_build/triple-" + target + ".srt"
+  let three = divided.replace(
+    old="00:01:48,850 --> 00:01:50,500",
+    new="00:01:48,850 --> 00:01:49,450\nSecond part\n\n102\n00:01:49,550 --> 00:01:50,500",
+  )
+  @fs.write_text(triple, three, create_mode=CreateNew)
+  defer @fs.remove(triple)
+  let triple_out = "_build/triple-out-" + target + ".srt"
+  let reshaped = invoke(
+    target,
+    ["align", triple, t, "-o", triple_out, "--joint", "--regroup"],
+    0,
+  )
+  defer @fs.remove(triple_out)
+  guard @json.parse(reshaped)
+    is {
+      "sections": Array(
+        [
+          { "links": Array([{ "reference_count": Number(3, ..), .. }, ..]), .. },
+          ..,
+        ],
+      ),
+      ..
+    } else {
+    fail("missing triple")
+  }
+  assert_eq(@fs.read_binary(triple_out), @fs.read_binary(golden))
   let auto_out = "_build/automatic-" + target + ".srt"
   let auto = invoke(
     target,

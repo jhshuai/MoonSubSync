@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, curve? : Bool, pins? : Array[CuePin], cuts? : Array[CuePin]) -> JointPlan raise SyncError
+pub fn align_joint(Array[Span], Array[Span], max_shift_ms? : Int32, bridge? : Bool, regroup? : Bool, curve? : Bool, pins? : Array[CuePin], cuts? : Array[CuePin]) -> JointPlan raise SyncError
 
 pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : Bool) -> Plan raise SyncError
 
@@ -108,6 +108,7 @@ pub struct JointReport {
   distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
+  internal_breaks : Array[ProjectedBreak]
   interpolated : Array[Interpolation]
   blockers : Array[String]
 }
@@ -132,6 +133,13 @@ pub struct Plan {
   // private fields
 }
 pub fn Plan::report(Self) -> Report
+
+#derive(Eq, @json.ToJson)
+pub struct ProjectedBreak {
+  left_target : Int32
+  end_ms : Int32
+  next_start_ms : Int32
+}
 
 #derive(Eq, @json.ToJson)
 pub struct Report {

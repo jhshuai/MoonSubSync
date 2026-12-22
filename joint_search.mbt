@@ -93,6 +93,7 @@ priv struct JointSearch {
   t : Array[Span]
   window : Int32
   bridge : Bool
+  shapes : Array[(Int32, Int32)]
   curve : Bool
   clock : RollingClock
   grid : PinGrid
@@ -142,6 +143,20 @@ priv enum Step {
 }
 
 ///|
+/// Every internal pause must fit, including the last pause in a triple.
+fn compact_group(track : Array[Span], start : Int32, count : Int32) -> Span? {
+  if start + count > track.length() {
+    return None
+  }
+  for i = start + 1; i < start + count; i = i + 1 {
+    if track[i].start_ms - track[i - 1].end_ms > 400 {
+      return None
+    }
+  }
+  Some(envelope_at(track, start, count))
+}
+
+///|
 fn JointSearch::schedule(
   self : JointSearch,
   stack : Array[Step],
@@ -184,23 +199,9 @@ fn JointSearch::schedule(
       return
     }
   }
-  for (m, n) in [(2, 1), (1, 2), (1, 1)] {
-    let r = if n == 1 {
-      y
-    } else {
-      match joined(self.r, j) {
-        None => continue
-        Some(a) => a
-      }
-    }
-    let t = if m == 1 {
-      x
-    } else {
-      match joined(self.t, i) {
-        None => continue
-        Some(a) => a
-      }
-    }
+  for (m, n) in self.shapes {
+    guard compact_group(self.r, j, n) is Some(r) else { continue }
+    guard compact_group(self.t, i, m) is Some(t) else { continue }
     if !self.grid.permits(i, j, m, n) {
       continue
     }
@@ -321,6 +322,7 @@ fn search_joint(
   bridge : Bool,
   grid : PinGrid,
   curve : Bool,
+  regroup~ : Bool = false,
   budget~ : Int32 = 8000000,
 ) -> Array[Route] raise SyncError {
   if !bridge && forced_diagonal(r, t, window, grid, curve) is Some(routes) {
@@ -332,12 +334,22 @@ fn search_joint(
   if !bridge {
     for i = t.length() - 1; i >= 0; i = i - 1 {
       required[i] = 1 + required[i + 1]
+      if regroup && compact_group(t, i, 3) is Some(_) {
+        required[i] = required[i].min(1 + required[i + 3])
+      }
       if joined(t, i) is Some(_) {
         required[i] = required[i].min(1 + required[i + 2])
       }
     }
   }
+  let standard = [(2, 1), (1, 2), (1, 1)]
+  let shapes = if regroup {
+    [(2, 2), (3, 1), (1, 3), ..standard]
+  } else {
+    standard
+  }
   let search = JointSearch::{
+    shapes,
     required,
     r,
     t,

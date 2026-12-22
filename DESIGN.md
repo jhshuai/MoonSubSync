@@ -341,3 +341,12 @@ two binary searches, independent of the number of discarded votes.
 The work budget charges envelope mutations, attempted extensions and
 groups visited by the optional nonlinear fit. Direct endpoint scans
 remain the test oracle for clipped and unclipped fits.
+
+## Extended grouping
+
+Each candidate consumes at most four cues in total. The extension costs
+180 per additional cue on either side. Two independently matched pairs
+therefore win over an equally accurate 2:2 envelope. A group cannot hide
+a pinned start or cut on either axis. The suffix bound considers triples
+when enabled, so a valid 3:1 suffix cannot be pruned by a pair-only bound.
+No reference interior boundary is copied onto a translated cue.

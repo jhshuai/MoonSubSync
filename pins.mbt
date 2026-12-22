@@ -79,7 +79,7 @@ fn pin_grid(
 
 ///|
 /// A pinned row or column may begin a joined group, never be swallowed
-/// by the second half of the previous match.
+/// as an interior cue of another group.
 fn PinGrid::permits(
   self : PinGrid,
   i : Int32,
@@ -87,9 +87,20 @@ fn PinGrid::permits(
   m : Int32,
   n : Int32,
 ) -> Bool {
-  self.rows[i] == self.columns[j] &&
-  (m == 1 || self.rows[i + 1] % 2 == 0) &&
-  (n == 1 || self.columns[j + 1] % 2 == 0)
+  if self.rows[i] != self.columns[j] {
+    return false
+  }
+  for k in 1..<m {
+    if self.rows[i + k] % 2 == 1 {
+      return false
+    }
+  }
+  for k in 1..<n {
+    if self.columns[j + k] % 2 == 1 {
+      return false
+    }
+  }
+  true
 }
 
 ///|

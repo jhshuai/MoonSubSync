@@ -66,3 +66,5 @@ No specification text, implementation code or test vectors were copied.
 The WebVTT unit fixtures are local. The end-to-end script converts the
 credited Spanish tracks to temporary WebVTT with a header, a comment,
 CRLF, alternate arrow spacing and a cue alignment setting.
+
+The regrouping exercise divides the same first English Sintel cue into three parts with two synthetic labels. All changes are temporary.

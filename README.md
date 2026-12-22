@@ -54,9 +54,9 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). All commands
@@ -376,3 +376,14 @@ moonsubsync align reference.srt translation.vtt -o fixed.vtt --joint
   and bare carriage returns are rejected. This adapter covers standalone
   subtitle tracks and does not handle streaming time bases. A literal
   `X-TIMESTAMP-MAP` in a caption, identifier or comment is preserved.
+
+## Realign changed phrasing
+
+Try `inspect REF TARGET --joint --regroup` when a sentence spans three
+cues on one track, or when both tracks split it at different words.
+This adds 1:3, 3:1 and 2:2 matches to joint search. Place `--regroup`
+before `--curve` and `--bridge`. Each internal gap must be at most 400 ms.
+Only the outer boundaries are observations. The selected clock maps
+each original cue separately. Review `internal_breaks` for the projected
+end and following start inside a target group. Pinning an interior cue
+prevents that group. The library option is `regroup=true`.

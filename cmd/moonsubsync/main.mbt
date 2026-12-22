@@ -1,9 +1,9 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
-  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -149,14 +149,16 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--warp"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
-  let (cmd, curve) = match cmd {
-    [.. rest, "--joint", "--curve", "--bridge"] =>
-      (rest.to_owned() + ["--joint", "--bridge"], true)
-    [.. rest, "--joint", "--curve"] => (rest.to_owned() + ["--joint"], true)
+  let (cmd, bridge) = match cmd {
+    [.. rest, "--bridge"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
-  let (cmd, bridge) = match cmd {
-    [.. rest, "--joint", "--bridge"] => (rest.to_owned() + ["--joint"], true)
+  let (cmd, curve) = match cmd {
+    [.. rest, "--curve"] => (rest.to_owned(), true)
+    _ => (cmd, false)
+  }
+  let (cmd, regroup) = match cmd {
+    [.. rest, "--regroup"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
   let (cmd, grouped, clock, joint) = match cmd {
@@ -164,6 +166,9 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--same-order-clock"] => (rest.to_owned(), false, true, false)
     [.. rest, "--joint"] => (rest.to_owned(), false, false, true)
     _ => (cmd, false, false, false)
+  }
+  if !joint && (regroup || curve || bridge) {
+    raise Message("use --joint before --regroup, --curve or --bridge")
   }
   if !joint && !cuts.is_empty() {
     raise Message("--cut requires --joint")
@@ -200,6 +205,7 @@ async fn run(args : Array[String]) -> Int32 {
       target.track(),
       max_shift_ms=window,
       bridge~,
+      regroup~,
       curve~,
       cuts~,
       pins~,

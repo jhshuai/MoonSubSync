@@ -1,6 +1,6 @@
 ///|
 /// One monotone correspondence. Indices start at zero. Counts include
-/// both ends of a split cue, but only its two outer timestamps are fitted.
+/// all pieces of a split cue, but only its two outer timestamps are fitted.
 #derive(Eq, ToJson)
 pub struct JointLink {
   target : Int32
@@ -22,6 +22,16 @@ pub struct JointSection {
 }
 
 ///|
+/// Projected gap between consecutive pieces inside one target group.
+/// The left cue is indexed from zero. A zero gap is allowed.
+#derive(Eq, ToJson)
+pub struct ProjectedBreak {
+  left_target : Int32
+  end_ms : Int32
+  next_start_ms : Int32
+}
+
+///|
 #derive(Eq, ToJson)
 pub struct JointReport {
   cost : Int32?
@@ -33,6 +43,7 @@ pub struct JointReport {
   distinguishing_starts : Array[CuePin]
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
+  internal_breaks : Array[ProjectedBreak]
   interpolated : Array[Interpolation]
   blockers : Array[String]
 }
@@ -67,6 +78,7 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
     distinguishing_cuts: e.distinguishing_cuts.copy(),
     distinguishing_starts: e.distinguishing_starts.copy(),
     unmatched_reference: e.unmatched_reference.copy(),
+    internal_breaks: e.internal_breaks.copy(),
     interpolated: e.interpolated.copy(),
     blockers: e.blockers.copy(),
   }
@@ -140,6 +152,7 @@ fn joint_project(
 ///|
 /// Fit a chapter of edited material with unknown cue splits and per-section
 /// clock rates. Each cuts~ pair forces a new section at that group start.
+/// Enable regroup~ for 1:3, 3:1 and 2:2 outer-envelope matching.
 /// Call report() to inspect cuts and competing explanations.
 ///
 /// ```mbt check
@@ -157,6 +170,7 @@ pub fn align_joint(
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
   bridge~ : Bool = false,
+  regroup~ : Bool = false,
   curve~ : Bool = false,
   pins~ : Array[CuePin] = [],
   cuts~ : Array[CuePin] = [],
@@ -168,7 +182,13 @@ pub fn align_joint(
   }
   let grid = pin_grid(pins, reference.length(), target.length(), cuts~)
   let routes = search_joint(
-    reference, target, max_shift_ms, bridge, grid, curve,
+    reference,
+    target,
+    max_shift_ms,
+    bridge,
+    grid,
+    curve,
+    regroup~,
   )
   let alternate_sections = if routes.length() > 1 {
     routes[1].trace(reference, target)
@@ -218,7 +238,21 @@ pub fn align_joint(
     }
   }
   let corrected = joint_project(sections, target, max_shift_ms, blockers)
+  let internal_breaks = []
+  for section in sections {
+    for link in section.links {
+      for offset in 1..<link.target_count {
+        let left_target = link.target + offset - 1
+        internal_breaks.push(ProjectedBreak::{
+          left_target,
+          end_ms: corrected[left_target].end_ms,
+          next_start_ms: corrected[left_target + 1].start_ms,
+        })
+      }
+    }
+  }
   let evidence = JointReport::{
+    internal_breaks,
     pins: grid.sorted.filter(p => !grid.breaks[p.target]),
     cuts: grid.sorted.filter(p => grid.breaks[p.target]),
     distinguishing_cuts: differing_cuts(sections, alternate_sections),
