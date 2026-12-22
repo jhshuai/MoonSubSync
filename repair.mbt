@@ -84,3 +84,30 @@ pub fn repair_reference(
   }
   result
 }
+
+///|
+/// Return the full subtitle and proposed timing track for review before export.
+/// The original document remains unchanged.
+///
+/// ```mbt check
+/// test {
+///   let d = @moonsubsync.parse_srt("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+///   assert_true(
+///     (Some(d.render_repair(d.track(), [0])) catch { _ => None }) is None,
+///   )
+/// }
+/// ```
+pub fn Document::render_repair(
+  self : Document,
+  trusted : Array[Span],
+  selected : Array[Int32],
+  max_change_ms~ : Int32 = 1000,
+) -> (String, Array[Span]) raise SyncError {
+  let proposed = repair_reference(
+    self.track(),
+    trusted,
+    selected,
+    max_change_ms~,
+  )
+  (self.rewrite(proposed, true), proposed)
+}

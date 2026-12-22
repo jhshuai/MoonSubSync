@@ -1,6 +1,10 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
+  #|moonsubsync --version
+  #|moonsubsync partition REFERENCE TARGET
+  #|moonsubsync repair REFERENCE TRUSTED CUE[,CUE...] [-o NEW]
+  #|moonsubsync reverse REFERENCE GUIDE COMPANION [-o NEW] --joint [same options as transfer]
   #|moonsubsync accuracy EXPECTED ACTUAL [--tolerance-ms N]
   #|moonsubsync diagnose REFERENCE TARGET
   #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
@@ -132,7 +136,71 @@ async fn publish(path : String, bytes : Bytes) -> Unit {
 }
 
 ///|
+async fn export_result(result : String, out : String?) -> Unit {
+  let bytes = @utf8.encode(result)
+  if bytes.length() > 8388608 {
+    raise Message("rendered UTF-8 exceeds 8 MiB; split the track before export")
+  }
+  if out is Some(path) {
+    publish(path, bytes)
+  }
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
+  if args == ["--version"] {
+    @stdio.stdout.text.write("moonsubsync 0.1.0\n")
+    return 0
+  }
+  if args is ["partition", r, t] {
+    let p = @sync.partition_clock(load(r).track(), load(t).track()) catch {
+      @sync.ReviewRequired(msg) => {
+        @stdio.stderr.text.write(msg + "\n")
+        return 2
+      }
+      e => raise e
+    }
+    @stdio.stdout.text.write(ToJson::to_json(p).stringify() + "\n")
+    return if p.tied { 2 } else { 0 }
+  }
+  if args is ["repair", r, t, list, .. rest] {
+    let out = match rest {
+      [] => None
+      ["-o", path] => Some(path)
+      _ => raise Message(usage)
+    }
+    let selected = []
+    for token in list.split(",") {
+      selected.push(
+        pin_number(token) catch {
+          _ =>
+            raise Message(
+              "repair expects positive comma-separated cue positions starting at 1",
+            )
+        },
+      )
+    }
+    let doc = load(r)
+    let old = doc.track()
+    let (text, proposed) = doc.render_repair(load(t).track(), selected) catch {
+      @sync.ReviewRequired(msg) => {
+        @stdio.stderr.text.write(msg + "\n")
+        return 2
+      }
+      e => raise e
+    }
+    let changes : Array[Json] = selected.map(i => {
+      let row : Json = {
+        "index": ToJson::to_json(i),
+        "before": ToJson::to_json(old[i]),
+        "after": ToJson::to_json(proposed[i]),
+      }
+      row
+    })
+    export_result(text, out)
+    @stdio.stdout.text.write(ToJson::to_json(changes).stringify() + "\n")
+    return 0
+  }
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
     return 0
@@ -221,8 +289,9 @@ async fn run(args : Array[String]) -> Int32 {
   if !joint && !warp && !pins.is_empty() {
     raise Message("--pin requires --joint or --warp")
   }
+  let reverse = cmd is ["reverse", ..]
   let (cmd, companion) = match cmd {
-    ["transfer", r, t, c, .. rest] => {
+    ["transfer", r, t, c, .. rest] | ["reverse", r, t, c, .. rest] => {
       if !joint {
         raise Message("transfer requires --joint")
       }
@@ -257,7 +326,11 @@ async fn run(args : Array[String]) -> Int32 {
     let report = plan.report()
     if companion is Some(path) {
       let doc = load(path)
-      let transfer = plan.transfer(doc.track())
+      let transfer = if reverse {
+        plan.reverse_transfer(doc.track())
+      } else {
+        plan.transfer(doc.track())
+      }
       let evidence = transfer.report()
       let result : Json = {
         "guide": ToJson::to_json(report),
@@ -307,13 +380,7 @@ async fn run(args : Array[String]) -> Int32 {
     Transfer(doc, plan) => doc.render_transfer(plan)
     Joint(plan) => target.render_joint(plan)
   }
-  let bytes = @utf8.encode(result)
-  if bytes.length() > 8388608 {
-    raise Message("rendered UTF-8 exceeds 8 MiB; split the track before export")
-  }
-  if out is Some(path) {
-    publish(path, bytes)
-  }
+  export_result(result, out)
   @stdio.stdout.text.write(json.stringify() + "\n")
   0
 }

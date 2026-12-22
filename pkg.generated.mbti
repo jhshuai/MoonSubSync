@@ -124,6 +124,7 @@ pub struct Document {
 pub fn Document::render(Self, Array[Span]) -> String raise SyncError
 pub fn Document::render_clock(Self, ClockPlan) -> String raise SyncError
 pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
+pub fn Document::render_repair(Self, Array[Span], Array[Int32], max_change_ms? : Int32) -> (String, Array[Span]) raise SyncError
 pub fn Document::render_transfer(Self, TransferPlan) -> String raise SyncError
 pub fn Document::render_warp(Self, WarpPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]

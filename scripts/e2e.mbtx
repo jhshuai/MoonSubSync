@@ -192,6 +192,29 @@ async fn main {
     create_mode=CreateNew,
   )
   defer @fs.remove(anomaly)
+  let version = invoke(target, ["--version"], 0).trim().to_owned()
+  assert_eq(version, "moonsubsync 0.1.0")
+  assert_true(@fs.read_text("moon.mod").contains("version = \"0.1.0\""))
+  let partition = invoke(target, ["partition", golden, golden], 0)
+  guard @json.parse(partition) is { "cuts": Array([]), "tied": False, .. } else {
+    fail("unexpected edit in clean track")
+  }
+  let repaired = "_build/repaired-" + target + ".srt"
+  let preview = invoke(target, ["repair", anomaly, r, "9"], 0)
+  assert_false(@fs.exists(repaired))
+  ignore(invoke(target, ["repair", anomaly, r, "0", "-o", repaired], 1))
+  ignore(invoke(target, ["repair", anomaly, r, "8", "-o", repaired], 2))
+  assert_false(@fs.exists(repaired))
+  assert_eq(
+    preview,
+    invoke(target, ["repair", anomaly, r, "9", "-o", repaired], 0),
+  )
+  defer @fs.remove(repaired)
+  ignore(invoke(target, ["repair", anomaly, r, "9", "-o", repaired], 1))
+  assert_eq(@fs.read_binary(repaired), @fs.read_binary(golden))
+  println(
+    "Sintel repair: preview, refusal, byte-exact recovery and overwrite guard passed",
+  )
   let scores = invoke(target, ["accuracy", golden, anomaly], 2)
   guard @json.parse(scores)
     is {
@@ -538,6 +561,11 @@ async fn main {
   defer @fs.remove(moved, allow_missing=true)
   assert_eq(dry, done)
   assert_eq(@fs.read_binary(moved), @fs.read_binary(r))
+  let back = "_build/reverse-" + target + ".srt"
+  ignore(invoke(target, ["reverse", r, t, moved, "-o", back, "--joint"], 0))
+  defer @fs.remove(back)
+  assert_eq(@fs.read_binary(back), @fs.read_binary(companion))
+  println("Sintel reverse: restored companion after a complete round trip")
   println(
     "Sintel transfer: Spanish guide restored the companion English track byte for byte",
   )

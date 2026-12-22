@@ -452,6 +452,38 @@ A locally supported cue cannot clear a global ambiguity. A review flag alone
 does not change the existing export policy. For example a 60 ms residual
 can deserve inspection within a legal 75 ms fit.
 
+## Review and export from the command line
+
+Check the build with `moonsubsync --version`. The following examples assume
+the files are in corresponding order and an editor has verified that cue
+9 in the first file needs repair. CLI positions start at one. Report
+indices start at zero, including the pairs returned by partition.
+
+```sh
+moonsubsync diagnose damaged.srt trusted.srt
+moonsubsync repair damaged.srt trusted.srt 9
+moonsubsync repair damaged.srt trusted.srt 9 -o corrected.srt
+moonsubsync partition corrected.srt trusted.srt
+```
+
+Repair without `-o` previews the before and after times. Supply comma-separated
+positions for multiple isolated corrections. The CLI caps changes at 1000 ms.
+A rejected repair, missing partition or tied partition returns 2. An invalid
+position or occupied output returns 1. A tie includes a representative
+partition for inspection. No cut is applied automatically.
+
+To return an edited companion from reference time to the original guide,
+keep the same guide, reference, pins and clock options in both directions.
+
+```sh
+moonsubsync transfer ref.srt guide.srt original.srt -o moved.srt --joint
+moonsubsync reverse ref.srt guide.srt moved.srt -o back.srt --joint
+moonsubsync accuracy original.srt back.srt --tolerance-ms 0
+```
+
+Run `moon run scripts/e2e.mbtx -- wasm` to exercise both workflows using
+the included Sintel files. The test creates temporary inputs under `_build`.
+
 ## Repair confirmed reference errors
 
 After verifying the second track and its cue order, call
