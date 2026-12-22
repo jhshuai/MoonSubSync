@@ -47,3 +47,47 @@ test "separate a clipped optimum from an infeasible prefix" {
   })
   assert_false(clock.fit().0)
 }
+
+///|
+test "endpoint bounds preserve full-domain optima at extreme times and on rollback" {
+  for ppm in [939999, 940000, 971111, 1000000, 1059999, 1060000, 1060001] {
+    let model = RollingClock::new()
+    let r = []
+    let t = []
+    for i in 0..<40 {
+      let x = 200000000 + i * 2700000
+      let y = rounded_ms(x.to_int64() * ppm.to_int64()) + i * 37 % 71
+      t.push(Span::{ start_ms: x, end_ms: x + 1000, })
+      r.push(Span::{ start_ms: y, end_ms: y + 1000, })
+      model.observe(t[i], r[i])
+      let p = best_rate(r, t, 940000, 1060000)
+      let w = intercepts(r, t, p).width()
+      let (ok, fit) = model.fit()
+      assert_eq(ok, w <= 150000000L)
+      if ok {
+        guard model.search_range() is Some((lo, hi)) else {
+          fail("lost optimum")
+        }
+        assert_true(lo <= p && p <= hi)
+        if fit is Some(f) {
+          assert_eq(f.rate, p)
+        }
+      }
+    }
+  }
+}
+
+///|
+test "an exact affine track leaves one integer rate and widening survives rollback" {
+  let m = RollingClock::new()
+  m.observe({ start_ms: 0, end_ms: 1000, }, { start_ms: 500, end_ms: 1480, })
+  let mark = m.mark()
+  assert_true(m.search_range() == Some((980000, 980000)))
+  m.observe({ start_ms: 300000000, end_ms: 300001000, }, {
+    start_ms: 350000000,
+    end_ms: 350001000,
+  })
+  assert_true(m.search_range() is None)
+  m.restore(mark)
+  assert_true(m.search_range() == Some((980000, 980000)))
+}

@@ -57,11 +57,34 @@ fn RollingClock::band(self : RollingClock, rate : Int32) -> ClockBand {
 }
 
 ///|
+/// Extreme slopes survive hull construction. At any optimal rate p the
+/// endpoint difference |dy - dx*p| cannot exceed the full spread at a
+/// trial rate. Retain every feasible minimizer including rounded ties.
+fn RollingClock::search_range(self : RollingClock) -> (Int32, Int32)? {
+  let a = self.high[0]
+  let b = self.high[self.high.length() - 1]
+  let dx = b.slope - a.slope
+  let dy = b.bias - a.bias
+  let trial = ((dy + dx / 2L) / dx).max(940000L).min(1060000L).to_int()
+  let bound = self.band(trial).width().min(150000000L)
+  let lo = ((dy - bound + dx - 1L) / dx).max(940000L)
+  let hi = ((dy + bound) / dx).min(1060000L)
+  if lo > hi {
+    None
+  } else {
+    Some((lo.to_int(), hi.to_int()))
+  }
+}
+
+///|
 /// Return false only for a permanently infeasible affine prefix.
 /// Clipping alone rules out a completed fit but permits extension.
 fn RollingClock::fit(self : RollingClock) -> (Bool, SectionFit?) {
-  let mut lo = 940000
-  let mut hi = 1060000
+  guard self.search_range() is Some((lower, upper)) else {
+    return (false, None)
+  }
+  let mut lo = lower
+  let mut hi = upper
   while lo < hi {
     let mid = (lo + hi) / 2
     if self.band(mid).width() <= self.band(mid + 1).width() {

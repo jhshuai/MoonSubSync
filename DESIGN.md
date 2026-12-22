@@ -426,3 +426,14 @@ The 50 ms warning leaves 25 ms of headroom under the fitting tolerance.
 Local affine disagreement can reflect acceleration as well as bad timing.
 The pass uses linear storage and bounded neighbor windows, with two endpoint
 projections per alternate cue. It never feeds the diagnosis back into fitting.
+
+## Bounding a rolling clock
+
+The earliest and latest votes remain on the upper envelope. Their
+intercept difference lower-bounds the full spread. Evaluate the nearest
+allowed integer secant rate once and intersect the search domain with
+the interval where that difference is no larger than the trial spread
+or 150 million ticks, whichever is smaller. Any discarded rate is worse
+than a known candidate or infeasible. Empty intervals cannot recover by
+adding observations. An exact 0.98 clock leaves one rate out of 120,001.
+This counts candidates and makes no wall-clock performance claim.
