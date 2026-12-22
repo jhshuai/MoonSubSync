@@ -185,6 +185,20 @@ async fn main {
   assert_eq(@fs.read_text(t), fixture)
   let output = "_build/sintel-" + target + ".srt"
   @fs.mkdir("_build", allow_existing=true)
+  let anomaly = "_build/anomaly-" + target + ".srt"
+  @fs.write_text(
+    anomaly,
+    @fs.read_text(golden).replace(old="00:02:22,200", new="00:02:22,550"),
+    create_mode=CreateNew,
+  )
+  defer @fs.remove(anomaly)
+  let clean = invoke(target, ["diagnose", r, golden], 0)
+  let diagnosis = invoke(target, ["diagnose", r, anomaly], 2)
+  guard @json.parse(diagnosis) is { "suspects": Array([Number(8, ..)]), .. } else {
+    fail("expected isolated end discrepancy at cue 9")
+  }
+  assert_eq(clean, invoke(target, ["diagnose", r, golden], 0))
+  println("Sintel diagnosis: isolated 350 ms error at cue 9 and clean retry")
   check_export(target)
   guard !@fs.exists(output) else {
     fail("choose a clean build directory; output exists")

@@ -1,6 +1,7 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
+  #|moonsubsync diagnose REFERENCE TARGET
   #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
   #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
   #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
@@ -133,6 +134,19 @@ async fn publish(path : String, bytes : Bytes) -> Unit {
 async fn run(args : Array[String]) -> Int32 {
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
+    return 0
+  }
+  if args is ["diagnose", r, t] {
+    let result = @sync.diagnose_clock(load(r).track(), load(t).track())
+    @stdio.stdout.text.write(ToJson::to_json(result).stringify() + "\n")
+    if !result.suspects.is_empty() ||
+      !result.changes.is_empty() ||
+      !result.unresolved.is_empty() {
+      @stdio.stderr.text.write(
+        "review timing discrepancies or changes in local clock\n",
+      )
+      return 2
+    }
     return 0
   }
   let (cmd, window) = match args {

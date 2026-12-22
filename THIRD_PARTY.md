@@ -68,3 +68,5 @@ credited Spanish tracks to temporary WebVTT with a header, a comment,
 CRLF, alternate arrow spacing and a cue alignment setting.
 
 The regrouping exercise divides the same first English Sintel cue into three parts with two synthetic labels. All changes are temporary.
+
+The diagnostic fixture extends the ninth Spanish Sintel cue by 350 ms in a temporary copy.

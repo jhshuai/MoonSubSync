@@ -13,6 +13,8 @@ pub fn align_tracks(Array[Span], Array[Span], max_shift_ms? : Int32, grouped? : 
 
 pub fn apply_alignment(Plan, Array[Span]) -> Array[Span] raise SyncError
 
+pub fn diagnose_clock(Array[Span], Array[Span]) -> TimingDiagnosis raise SyncError
+
 pub fn fit_clock(Array[Span], Array[Span], max_shift_ms? : Int32) -> ClockPlan raise SyncError
 
 pub fn fit_warp(Array[Span], Array[Span], pins~ : Array[CuePin], max_shift_ms? : Int32) -> WarpPlan raise SyncError
@@ -57,6 +59,16 @@ pub struct ClockReport {
   worst_cue : Int32
   max_shift_ms : Int32
   blockers : Array[String]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct ClockWitness {
+  rate_ppm : Int32
+  support : Int32
+  excluded : Int32?
+  max_error_ms : Int32
+  start_delta_ms : Int32
+  end_delta_ms : Int32
 }
 
 #derive(Eq, @json.ToJson)
@@ -178,6 +190,23 @@ pub struct Segment {
 pub(all) struct Span {
   start_ms : Int32
   end_ms : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct TimingCheck {
+  cue : Int32
+  finding : String
+  left : ClockWitness?
+  right : ClockWitness?
+}
+
+#derive(Eq, @json.ToJson)
+pub struct TimingDiagnosis {
+  checks : Array[TimingCheck]
+  suspects : Array[Int32]
+  changes : Array[Int32]
+  unresolved : Array[Int32]
+  edges : Array[Int32]
 }
 
 pub struct TransferPlan {

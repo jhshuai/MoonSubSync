@@ -408,3 +408,23 @@ takes precedence. Inspect `sections[].knots` and `max_error_ms` before export.
 All matched outer boundaries still count toward the 75 ms cap. A bad
 endpoint can still force a cut or block the fit. The previous modes retain
 their default behavior.
+
+## Investigate a timing discrepancy
+
+For two tracks with known equal cue order, run
+`moonsubsync diagnose REFERENCE TARGET` or `diagnose_clock(r,t)`.
+Use at least seven pairs. The command prints JSON and never writes a
+subtitle. It can explain a failed fit even if no joint path survived.
+
+* `suspects` lists zero-based cue indices. In `checks`, inspect `start`,
+  `end` or `both` and the signed reference-minus-prediction errors.
+* `changes` marks disagreement between local clocks with one supporting
+  side. Several cues can flag the same transition. Review the region
+  before choosing a cut.
+* `unresolved` lacks agreement or support. The first and last three
+  cues are `edges` and cannot receive a two-sided verdict.
+
+Any suspect, change or unresolved interior returns 2. Edge entries alone
+do not change the exit status. Inspect both tracks to identify which
+one needs editing. Equal counts alone do not establish correspondence.
+Run `moon run scripts/e2e.mbtx -- wasm` for a controlled 350 ms error.

@@ -392,3 +392,19 @@ Fixed correspondences evaluate all prefixes and suffixes in linear
 additional time. Reconstruct the winning and competing controls with
 the same forward recurrence. This optimum is over the specified control
 graph, not arbitrary splines.
+
+## Independent local timing checks
+
+Exclude the cue under review. On each side fit the nearest four groups,
+or three near the edge. Try the complete window first. If it fails,
+try each single omission and retain the three-point consensus with the
+smallest maximum endpoint error, breaking ties by earliest omission.
+Every witness uses the supported integer clock and the 75 ms tolerance.
+Keep the rate, support, omitted index and both signed prediction errors.
+
+An isolated endpoint requires both predictions to be within 75 ms of
+one another on both boundaries and to miss that endpoint by more than
+75 ms in the same direction. When the clocks disagree and exactly one
+explains the cue, report a possible regime change. Other disagreements
+remain unresolved. No observation is removed from the alignment. The
+fixed neighborhood bounds total diagnostic work linearly in cue count.
