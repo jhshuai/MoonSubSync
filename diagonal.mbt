@@ -146,17 +146,17 @@ fn scan_diagonal(
 fn diagonal_edge(
   r : Array[Span],
   t : Array[Span],
+  groups : Array[JointLink],
   parent : Route,
   start : Int32,
   end : Int32,
   fit : SectionFit,
 ) -> Route {
-  let links = Array::makei(end - start, k => JointLink::{
-    target: k + start,
-    reference: k + start,
-    target_count: 1,
-    reference_count: 1,
-  })
+  let links = groups[start:end].to_owned()
+  let mut penalty = 0
+  for link in links {
+    penalty += (link.target_count + link.reference_count - 2) * 180
+  }
   let section = JointSection::{
     links,
     knots: if fit.curved {
@@ -171,45 +171,33 @@ fn diagonal_edge(
   {
     previous: Some(parent),
     section: Some(Materialized(section)),
-    cost: parent.cost + fit.price(),
+    cost: parent.cost + fit.price() + penalty,
   }
 }
 
 ///|
-/// If no target pair can join and counts agree, every match consumes
-/// exactly one cue on both axes. A gap outside the rate corridor forces
-/// a cut. Solve each resulting block if a whole-block clock exists.
-fn forced_diagonal(
+/// A unique relaxed correspondence fixes every grouping penalty. Split
+/// only at user cuts, skipped reference passages or impossible deltas,
+/// then rank all admissible whole blocks and their best alternative cuts.
+fn fixed_groups(
   r : Array[Span],
   t : Array[Span],
-  window : Int32,
+  groups : Array[JointLink],
   grid : PinGrid,
   curve : Bool,
 ) -> Array[Route]? {
-  let n = t.length()
-  if n != r.length() {
-    return None
-  }
-  for i in 1..<n {
-    if joined(t, i - 1) is Some(_) {
-      return None
-    }
-  }
-  if grid.sorted.any(p => p.target != p.reference) {
-    return Some([])
-  }
+  let n = groups.length()
+  let refs = groups.map(g => envelope_at(r, g.reference, g.reference_count))
+  let times = groups.map(g => envelope_at(t, g.target, g.target_count))
   let ends = []
-  for i, x in t {
-    if (x.start_ms - r[i].start_ms).abs() > window {
-      return Some([])
-    }
-    if grid.breaks[i] ||
-      (
-        i > 0 &&
-        !possible_delta(
-          r[i].start_ms - r[i - 1].end_ms,
-          x.start_ms - t[i - 1].end_ms,
-        )
+  for i in 1..<n {
+    let before = groups[i - 1]
+    let next = groups[i]
+    if grid.breaks[next.target] ||
+      before.reference + before.reference_count != next.reference ||
+      !possible_delta(
+        refs[i].start_ms - refs[i - 1].end_ms,
+        times[i].start_ms - times[i - 1].end_ms,
       ) {
       ends.push(i)
     }
@@ -220,16 +208,16 @@ fn forced_diagonal(
   let mut other : Route? = None
   let mut start = 0
   for end in ends {
-    let a = r[start:end].to_owned()
-    let b = t[start:end].to_owned()
+    let a = refs[start:end].to_owned()
+    let b = times[start:end].to_owned()
     let left = scan_diagonal(a, b, false)
     if curve {
-      scan_curves(a, b, start, false, left)
+      scan_curves(a, b, start, false, left, groups=Some(groups))
     }
     guard left[end - start] is Some(whole) else { return None }
     let right = scan_diagonal(a, b, true)
     if curve {
-      scan_curves(a, b, start, true, right)
+      scan_curves(a, b, start, true, right, groups=Some(groups))
     }
     let mut split = None
     let mut best = 3401
@@ -247,12 +235,13 @@ fn forced_diagonal(
     if split is None && end - start >= 12 {
       return None
     }
-    other = other.map(p => diagonal_edge(r, t, p, start, end, whole))
+    other = other.map(p => diagonal_edge(r, t, groups, p, start, end, whole))
     if split is Some((k, l, h)) {
       let candidate = diagonal_edge(
         r,
         t,
-        diagonal_edge(r, t, winner, start, k, l),
+        groups,
+        diagonal_edge(r, t, groups, winner, start, k, l),
         k,
         end,
         h,
@@ -261,7 +250,7 @@ fn forced_diagonal(
         other = Some(candidate)
       }
     }
-    winner = diagonal_edge(r, t, winner, start, end, whole)
+    winner = diagonal_edge(r, t, groups, winner, start, end, whole)
     start = end
   }
   match other {

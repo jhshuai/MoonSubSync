@@ -154,13 +154,18 @@ fn scan_curves(
   base : Int32,
   reverse : Bool,
   fits : Array[SectionFit?],
+  groups~ : Array[JointLink]? = None,
 ) -> Unit {
   let n = t.length()
   let mut fixed = 0
   let mut at = if reverse { n } else { 0 }
   for size in 4..<(n + 1) {
     let i = if reverse { n - size + 2 } else { size - 2 }
-    if (base + i) % 4 == 0 {
+    let position = match groups {
+      Some(links) => links[base + i].target
+      None => base + i
+    }
+    if position % 4 == 0 {
       let err = if reverse {
         arc_error(r, t, i, at, at == n)
       } else {

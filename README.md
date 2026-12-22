@@ -144,12 +144,18 @@ Check `unmatched_reference` before using the result. Near-tied paths and
 invalid projected intervals block export.
 
 Joint search accepts up to 10000 cues per track. Use a realistic
-`--max-shift-ms` to limit candidate starts. A forced one-to-one alignment
-can use the full length in one section. General search uses an explicit stack and a budget of eight million
-work units across all candidate paths. The number of groups in one
+`--max-shift-ms` to limit candidate starts. When local bounds force a unique
+grouping without bridges, the long-track solver works directly on the
+group envelopes. General search uses an explicit stack and eight million
+work units for the suffix scan and branching search. The number of groups in one
 section is bounded by the tracks and available search work.
 A limit error means no optimum was returned. Split within a verified
 passage or narrow the window. See [search rules](DESIGN.md).
+
+The [long-track tests](corridor_test.mbt) align 9600 cues against 10000
+reference cues including 400 split pairs. A separate 3200-cue repeated
+sequence must remain blocked until a verified pin identifies one copy.
+These are synthetic checks with known timing, not a throughput claim.
 
 Run `moon run scripts/e2e.mbtx -- wasm` to reproduce a mixed case. It
 splits one English cue and stretches the Spanish timestamps by 25/24 and

@@ -178,13 +178,25 @@ budget of eight million work units. Exhaustion
 returns a limit error without publishing an incomplete optimum. Tests
 compare both costs with exhaustive cut enumeration on small regular grids.
 
-### Forced one-to-one runs
+### Pruning and forced groups
 
-Without bridges, equal lengths and no joinable target pair imply that
-every match consumes exactly one cue per track. A reference skip or
-extra reference cue would leave too few for the remaining targets.
-Split at adjacent endpoint deltas impossible within the rate and error
-bounds. In each block, scan prefixes and suffixes with integer envelopes
+Without bridges, relax the search by allowing free reference skips
+anywhere and ignoring cross-group clock consistency. Let L[i] be the
+latest reference start of any such suffix at target index i. Set L[n]
+to the reference length. Scan backwards for the largest j with an
+allowed group (m,k) satisfying j+k <= L[i+m]. Check the window, pins,
+internal gaps and duration. An impossible suffix has L[i] = -1.
+Since any earlier reference cursor can skip to j, the latest start alone
+suffices. A true correspondence must survive this relaxation.
+
+Walk forward and count feasible continuations until a fork. If there is
+exactly one choice throughout, fix all groups and split at required cuts,
+unused reference passages and impossible inter-group deltas. The total
+grouping cost is identical for every partition. The cost comparisons
+below exclude that constant. Keep original target indices for curve
+controls and restore every interior timestamp during projection.
+
+In each block, scan prefixes and suffixes with integer envelopes
 of intercept votes and negated votes. Increasing endpoint times let us
 remove dominated lines at the tail. Binary search for the active line at
 each trial ppm gives O(n log n log 120001) time and O(n) space.
@@ -196,6 +208,16 @@ the runner-up replaces exactly one block with its cheapest split. Fall
 back to general search when a whole block fails or clipping could hide
 a three-way alternative. Tests compare both scans to direct minimax fits
 and exercise 10000 cues plus a separate 1200-cue split/merge workload.
+
+Two full paths provide an upper bound on the runner-up cost. A partial
+section already owes its prefix cost, grouping and gap penalties and
+at least 1200 points. Prune only above the upper bound, keeping ties.
+Two distinct cost-1200 witnesses prove ambiguity globally. Before the
+full search, try at most eight whole-track affine fits in start order
+on unpinned tracks. Only a single 1:1 section can attain that floor.
+If the probe fails, run the normal solver. The probe and fixed-group
+sweeps are separate from the branching budget. Differential tests
+compare both costs with the optimizations disabled.
 
 ## Constrained gaps and timing uncertainty
 
@@ -268,10 +290,7 @@ inferred outside the outer anchors.
 
 With curve search enabled a failed affine prefix can still extend.
 Keep the start, duration and inter-group gap tests derived from the
-speed bounds and the two endpoint errors. Without bridges, a backward
-pass computes the minimum number of target groups remaining by considering
-one cue or an eligible pair. Each needs at least one reference. Discard
-starts without that many reference cues left.
+speed bounds and the two endpoint errors. The backward pass uses the same shape set as forward enumeration.
 
 Use the first start, the last end and internal starts whose zero-based
 target index is divisible by four. Interior controls require at least
@@ -292,7 +311,7 @@ For missing cues, intersect the forward and backward speed cones from
 the adjacent matched endpoints with 75 ms slack. These bounds need
 not be tight for the selected cubic.
 
-For forced diagonals, scan prefixes and suffixes with the same controls.
+For forced groups, scan prefixes and suffixes with the same controls.
 When an interior knot enters the scan, freeze the completed interval.
 Only the boundary interval changes on the next extension. Each such
 interval spans a bounded number of groups, giving linear extra work.
@@ -305,7 +324,7 @@ both directions, all four index phases and perturbed endpoints.
 Merge verified cuts into the sorted correspondence grid. A break flag on
 a target row permits only a fresh search from the paired start. The grid
 prevents joins, bridges and skipped reference material from consuming
-that match. The forced diagonal solver includes each break in its block
+that match. The fixed grouping solver includes each break in its block
 boundaries. Both solvers retain global indices, section costs and the
 second-best route. Projection safety checks still run across boundaries.
 For each competing path, scan the other path's sorted section starts to

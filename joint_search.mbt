@@ -97,7 +97,9 @@ priv struct JointSearch {
   curve : Bool
   clock : RollingClock
   grid : PinGrid
-  required : Array[Int32]
+  latest : Array[Int32]
+  complete : Array[Route]
+  prune : Bool
   table : Array[Map[Int32, Array[Route]]]
   mut remaining : Int32
 }
@@ -174,9 +176,7 @@ fn JointSearch::schedule(
   grouping : Int32,
   gap_at : GapState,
 ) -> Unit raise SyncError {
-  if i >= self.t.length() ||
-    j >= self.r.length() ||
-    self.r.length() - j < self.required[i] {
+  if i >= self.t.length() || j >= self.r.length() || j > self.latest[i] {
     return
   }
   if (!links.is_empty() && self.grid.breaks[i]) ||
@@ -206,15 +206,7 @@ fn JointSearch::schedule(
     }
   }
   for (m, n) in self.shapes {
-    guard compact_group(self.r, j, n) is Some(r) else { continue }
-    guard compact_group(self.t, i, m) is Some(t) else { continue }
-    if !self.grid.permits(i, j, m, n) {
-      continue
-    }
-    if !possible_delta(r.end_ms - r.start_ms, t.end_ms - t.start_ms) {
-      continue
-    }
-
+    guard self.candidate(i, j, m, n) is Some((r, t)) else { continue }
     let link = JointLink::{
       target: i,
       reference: j,
@@ -253,6 +245,12 @@ fn JointSearch::explore(
         }
       }
       Accept(link, r, t, penalty, gap_at) => {
+        // Even a perfect continuation must pay the base section cost.
+        if self.prune &&
+          self.complete.length() == 2 &&
+          prefix[0].cost + penalty + 1200 > self.complete[1].cost {
+          continue
+        }
         let mark = self.clock.mark()
         stack.push(Rewind(mark))
         let head = Chain::{ link, prior: chain, }
@@ -288,11 +286,15 @@ fn JointSearch::explore(
               if dest.length() == 2 && dest[1].cost <= cost {
                 continue
               }
-              retain(dest, {
+              let candidate = Route::{
                 cost,
                 previous: Some(p),
                 section: Some(Linked(head, fit)),
-              })
+              }
+              retain(dest, candidate)
+              if i == self.t.length() {
+                retain(self.complete, candidate)
+              }
             }
           }
         }
@@ -336,23 +338,10 @@ fn search_joint(
   regroup~ : Bool = false,
   max_gaps~ : Int32 = 1,
   budget~ : Int32 = 8000000,
+  prune~ : Bool = true,
 ) -> Array[Route] raise SyncError {
-  if !bridge && forced_diagonal(r, t, window, grid, curve) is Some(routes) {
-    return routes
-  }
-  // Lower bound on reference consumption. Even an ideal suffix must
-  // spend one reference per target group, except when bridging is allowed.
-  let required = Array::make(t.length() + 1, 0)
-  if !bridge {
-    for i = t.length() - 1; i >= 0; i = i - 1 {
-      required[i] = 1 + required[i + 1]
-      if regroup && compact_group(t, i, 3) is Some(_) {
-        required[i] = required[i].min(1 + required[i + 3])
-      }
-      if joined(t, i) is Some(_) {
-        required[i] = required[i].min(1 + required[i + 2])
-      }
-    }
+  if prune && floor_pair(r, t, grid, window) is Some(ties) {
+    return ties
   }
   let standard = [(2, 1), (1, 2), (1, 1)]
   let shapes = if regroup {
@@ -362,7 +351,9 @@ fn search_joint(
   }
   let search = JointSearch::{
     shapes,
-    required,
+    latest: Array::make(t.length() + 1, r.length()),
+    prune,
+    complete: [],
     r,
     t,
     window,
@@ -376,6 +367,16 @@ fn search_joint(
     clock: RollingClock::new(),
     remaining: budget,
     table: Array::makei(t.length() + 1, _ => Map([])),
+  }
+  if prune && !bridge {
+    search.backward()
+    if search.latest[0] < 0 {
+      return []
+    }
+    if search.unique_groups() is Some(groups) &&
+      fixed_groups(r, t, groups, grid, curve) is Some(routes) {
+      return routes
+    }
   }
   search.cell(0, 0).push({ cost: 0, previous: None, section: None, })
   let mut first = 0
@@ -393,7 +394,7 @@ fn search_joint(
     let prefix = []
     for j = first.max(ends[0])
         j < r.length() &&
-       r.length() - j >= required[i] &&
+       j <= search.latest[i] &&
        r[j].start_ms <= x.start_ms + window
         j = j + 1 {
       while pos < ends.length() && ends[pos] <= j {
@@ -403,6 +404,11 @@ fn search_joint(
         pos += 1
       }
       search.explore(prefix, i, j)
+      if prune &&
+        search.complete.length() == 2 &&
+        search.complete[1].cost == 1200 {
+        return search.complete
+      }
     }
     row.clear()
   }
