@@ -170,9 +170,11 @@ The search is exhaustive within these rules and may branch exponentially.
 Store exact end cells only for reachable boundaries. In each row, sweep
 these ends in sorted order up to each start inside the shift window.
 Include ends before the window since a cut may skip reference material.
-Discard the row after expansion. A branching section stops with a limit
-error if a 257th group needs evaluation. Eight million work units cover
-extension attempts and endpoint groups visited for fitting. Exhaustion
+Discard the row after expansion. An explicit stack schedules each
+start, its alternatives and a final rewind in depth-first order.
+Retained histories share immutable link prefixes. Only the two selected
+routes materialize complete groups and cubic knots. The search has a
+budget of eight million work units. Exhaustion
 returns a limit error without publishing an incomplete optimum. Tests
 compare both costs with exhaustive cut enumeration on small regular grids.
 

@@ -30,3 +30,25 @@ test "joint optimum and runner-up match exhaustive cut enumeration" {
     }
   }
 }
+
+///|
+test "an interrupted traversal never returns a partial winner or poisons the next run" {
+  let t = Array::makei(18, i => Span::{
+    start_ms: i * 4000,
+    end_ms: i * 4000 + 1000,
+  })
+  let r = t + [Span::{ start_ms: 80000, end_ms: 82000, }]
+  let grid = pin_grid([], r.length(), t.length())
+  let refused = try {
+    ignore(search_joint(r, t, 0, true, grid, false, budget=50))
+    false
+  } catch {
+    LimitExceeded(_) => true
+    _ => false
+  }
+  assert_true(refused)
+  let fresh = search_joint(r, t, 0, true, grid, false)
+  assert_eq(fresh[0].cost, 1200)
+  assert_eq(fresh[1].cost, 2400)
+  assert_eq(fresh[0].trace(r, t)[0].links.length(), 18)
+}

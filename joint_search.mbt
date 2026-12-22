@@ -4,16 +4,63 @@
 priv struct Route {
   cost : Int32
   previous : Route?
-  section : JointSection?
+  section : StoredSection?
 }
 
 ///|
-fn Route::trace(self : Route) -> Array[JointSection] {
+priv struct Chain {
+  link : JointLink
+  prior : Chain?
+}
+
+///|
+priv enum StoredSection {
+  Materialized(JointSection)
+  Linked(Chain, SectionFit)
+}
+
+///|
+fn StoredSection::expand(
+  self : StoredSection,
+  r : Array[Span],
+  t : Array[Span],
+) -> JointSection {
+  match self {
+    Materialized(section) => section
+    Linked(last, fit) => {
+      let links = []
+      let mut node = Some(last)
+      while node is Some(item) {
+        links.push(item.link)
+        node = item.prior
+      }
+      links.rev_in_place()
+      {
+        links,
+        rate_ppm: fit.rate,
+        offset_ticks: fit.offset,
+        max_error_ms: fit.error_ms,
+        knots: if fit.curved {
+          section_knots(links, r, t)
+        } else {
+          []
+        },
+      }
+    }
+  }
+}
+
+///|
+fn Route::trace(
+  self : Route,
+  r : Array[Span],
+  t : Array[Span],
+) -> Array[JointSection] {
   let mut at = Some(self)
   let path = []
   while at is Some(p) {
     if p.section is Some(part) {
-      path.push(part)
+      path.push(part.expand(r, t))
     }
     at = p.previous
   }
@@ -88,9 +135,16 @@ fn possible_delta(r : Int32, t : Int32) -> Bool {
 }
 
 ///|
-fn JointSearch::explore(
+priv enum Step {
+  Visit(Int32, Int32, Int32, Int32)
+  Accept(JointLink, Span, Span, Int32, Int32)
+  Rewind((Int32, Int32))
+}
+
+///|
+fn JointSearch::schedule(
   self : JointSearch,
-  prefix : Array[Route],
+  stack : Array[Step],
   i : Int32,
   j : Int32,
   links : Array[JointLink],
@@ -121,7 +175,7 @@ fn JointSearch::explore(
     ) {
     return
   }
-  if self.curve && !links.is_empty() {
+  if !links.is_empty() {
     let k = links.length() - 1
     if !possible_delta(
         y.start_ms - refs[k].end_ms,
@@ -130,7 +184,7 @@ fn JointSearch::explore(
       return
     }
   }
-  for (m, n) in [(1, 1), (1, 2), (2, 1)] {
+  for (m, n) in [(2, 1), (1, 2), (1, 1)] {
     let r = if n == 1 {
       y
     } else {
@@ -153,91 +207,107 @@ fn JointSearch::explore(
     if !possible_delta(r.end_ms - r.start_ms, t.end_ms - t.start_ms) {
       continue
     }
-    if links.length() >= 256 {
-      raise LimitExceeded(
-        "branching section exceeds 256 groups; supply --cut at a verified group start",
-      )
-    }
-    refs.push(r)
-    times.push(t)
-    links.push(JointLink::{
+
+    let link = JointLink::{
       target: i,
       reference: j,
       target_count: m,
       reference_count: n,
-    })
-    let penalty = grouping + (m + n - 2) * 180
-    let mark = self.clock.mark()
-    self.clock.observe(t, r)
-    let after = self.clock.mark()
-    self.charge(after.0 - mark.0 + after.1 - mark.1)
-    let (possible, affine) = self.clock.fit()
-    if self.curve || possible {
-      if (gap_at < 0 || links.length() >= gap_at + 2) &&
-        links.length() >= 4 &&
-        t.end_ms - times[0].start_ms >= 10000 {
-        let chosen = if self.curve {
-          self.charge(links.length())
-          automatic_fit(affine, refs, times, links)
-        } else {
-          affine
+    }
+    stack.push(Accept(link, r, t, grouping + (m + n - 2) * 180, gap_at))
+  }
+}
+
+///|
+/// The stack contains no mutable clock snapshots. Each Rewind undoes
+/// one accepted link after every descendant has been considered.
+fn JointSearch::explore(
+  self : JointSearch,
+  prefix : Array[Route],
+  start : Int32,
+  column : Int32,
+) -> Unit raise SyncError {
+  let stack : Array[Step] = [Visit(start, column, 0, -1)]
+  let links = []
+  let refs = []
+  let times = []
+  let mut chain : Chain? = None
+  while stack.pop() is Some(step) {
+    match step {
+      Visit(i, j, penalty, gap) =>
+        self.schedule(stack, i, j, links, refs, times, penalty, gap)
+      Rewind(mark) => {
+        self.clock.restore(mark)
+        ignore(links.pop())
+        ignore(refs.pop())
+        ignore(times.pop())
+        if chain is Some(item) {
+          chain = item.prior
         }
-        if chosen is Some(fit) {
-          let dest = self.cell(i + m, j + n)
-          for p in prefix {
-            let cost = p.cost + penalty + fit.price()
-            if dest.length() == 2 && dest[1].cost <= cost {
+      }
+      Accept(link, r, t, penalty, gap_at) => {
+        let mark = self.clock.mark()
+        stack.push(Rewind(mark))
+        let head = Chain::{ link, prior: chain, }
+        chain = Some(head)
+        links.push(link)
+        refs.push(r)
+        times.push(t)
+        self.clock.observe(t, r)
+        let after = self.clock.mark()
+        self.charge(after.0 - mark.0 + after.1 - mark.1)
+        let (possible, affine) = self.clock.fit()
+        if !self.curve && !possible {
+          continue
+        }
+        let i = link.target + link.target_count
+        let j = link.reference + link.reference_count
+        let len = links.length()
+        if (gap_at < 0 || len >= gap_at + 2) &&
+          len >= 4 &&
+          t.end_ms - times[0].start_ms >= 10000 {
+          let chosen = if self.curve &&
+            len >= 8 &&
+            !(affine is Some(a) && a.price() <= 1400) {
+            self.charge(len)
+            automatic_fit(affine, refs, times, links)
+          } else {
+            affine
+          }
+          if chosen is Some(fit) {
+            let dest = self.cell(i, j)
+            for p in prefix {
+              let cost = p.cost + penalty + fit.price()
+              if dest.length() == 2 && dest[1].cost <= cost {
+                continue
+              }
+              retain(dest, {
+                cost,
+                previous: Some(p),
+                section: Some(Linked(head, fit)),
+              })
+            }
+          }
+        }
+        if self.bridge && gap_at < 0 && len >= 2 {
+          for (dt, dr) in [(0, 2), (0, 1), (2, 0), (1, 0)] {
+            let ti = i + dt
+            let ri = j + dr
+            if ti + 1 >= self.t.length() ||
+              ri + 1 >= self.r.length() ||
+              !self.grid.can_skip(i, j, dt, dr) {
               continue
             }
-            let section = JointSection::{
-              links: links.copy(),
-              rate_ppm: fit.rate,
-              offset_ticks: fit.offset,
-              max_error_ms: fit.error_ms,
-              knots: if fit.curved {
-                section_knots(links, self.r, self.t)
-              } else {
-                []
-              },
+            if self.t[ti].start_ms - t.end_ms > 20000 ||
+              self.r[ri].start_ms - r.end_ms > 20000 {
+              continue
             }
-            retain(dest, { cost, previous: Some(p), section: Some(section), })
+            stack.push(Visit(ti, ri, penalty + 600 + 150 * (dt + dr - 1), len))
           }
         }
-      }
-      self.explore(prefix, i + m, j + n, links, refs, times, penalty, gap_at)
-      // Skip only at a matched boundary. Require two links on both sides
-      // of the hole and never bridge across separate fitted sections.
-      if self.bridge && gap_at < 0 && links.length() >= 2 {
-        for (dt, dr) in [(1, 0), (2, 0), (0, 1), (0, 2)] {
-          let ti = i + m + dt
-          let ri = j + n + dr
-          if ti + 1 >= self.t.length() || ri + 1 >= self.r.length() {
-            continue
-          }
-          if !self.grid.can_skip(i + m, j + n, dt, dr) {
-            continue
-          }
-          if self.t[ti].start_ms - t.end_ms > 20000 ||
-            self.r[ri].start_ms - r.end_ms > 20000 {
-            continue
-          }
-          self.explore(
-            prefix,
-            ti,
-            ri,
-            links,
-            refs,
-            times,
-            penalty + 600 + 150 * (dt + dr - 1),
-            links.length(),
-          )
-        }
+        stack.push(Visit(i, j, penalty, gap_at))
       }
     }
-    self.clock.restore(mark)
-    ignore(links.pop())
-    ignore(refs.pop())
-    ignore(times.pop())
   }
 }
 
@@ -251,6 +321,7 @@ fn search_joint(
   bridge : Bool,
   grid : PinGrid,
   curve : Bool,
+  budget~ : Int32 = 8000000,
 ) -> Array[Route] raise SyncError {
   if !bridge && forced_diagonal(r, t, window, grid, curve) is Some(routes) {
     return routes
@@ -275,13 +346,10 @@ fn search_joint(
     curve,
     grid,
     clock: RollingClock::new(),
-    remaining: 8000000,
+    remaining: budget,
     table: Array::makei(t.length() + 1, _ => Map([])),
   }
   search.cell(0, 0).push({ cost: 0, previous: None, section: None, })
-  let links = []
-  let refs = []
-  let times = []
   let mut first = 0
   for i, x in t {
     let row = search.table[i]
@@ -306,7 +374,7 @@ fn search_joint(
         }
         pos += 1
       }
-      search.explore(prefix, i, j, links, refs, times, 0, -1)
+      search.explore(prefix, i, j)
     }
     row.clear()
   }

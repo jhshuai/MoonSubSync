@@ -145,8 +145,9 @@ invalid projected intervals block export.
 
 Joint search accepts up to 10000 cues per track. Use a realistic
 `--max-shift-ms` to limit candidate starts. A forced one-to-one alignment
-can use the full length in one section. General branching search allows
-256 matched groups per continuous section and eight million work units.
+can use the full length in one section. General search uses an explicit stack and a budget of eight million
+work units across all candidate paths. The number of groups in one
+section is bounded by the tracks and available search work.
 A limit error means no optimum was returned. Split within a verified
 passage or narrow the window. See [search rules](DESIGN.md).
 

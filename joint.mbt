@@ -171,11 +171,15 @@ pub fn align_joint(
     reference, target, max_shift_ms, bridge, grid, curve,
   )
   let alternate_sections = if routes.length() > 1 {
-    routes[1].trace()
+    routes[1].trace(reference, target)
   } else {
     []
   }
-  let sections = if routes.is_empty() { [] } else { routes[0].trace() }
+  let sections = if routes.is_empty() {
+    []
+  } else {
+    routes[0].trace(reference, target)
+  }
   let distinguishing_starts = differing_starts(sections, alternate_sections)
   let blockers = []
   if routes.is_empty() && !cuts.is_empty() {

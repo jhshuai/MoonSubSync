@@ -102,16 +102,17 @@ test "sparse rows retain skipped ends across window changes and split cues" {
 }
 
 ///|
-test "branching depth is explicit and a subsequent bounded fit recovers" {
-  let a = Array::makei(260, i => cue(i * 4000, 1000))
-  let b = a + [cue(1200000, 1000)]
-  let blocked = try {
-    ignore(@moonsubsync.align_joint(b, a, max_shift_ms=0))
-    false
-  } catch {
-    @moonsubsync.LimitExceeded(_) => true
-    _ => false
+test "a single split no longer imposes a call stack limit on a continuous passage" {
+  for n in [256, 257, 420] {
+    let a = Array::makei(n, i => cue(i * 4000, 1000))
+    let b = [cue(0, 450), cue(550, 450), ..a[1:]]
+    let p = @moonsubsync.align_joint(b, a, max_shift_ms=10, curve=true)
+    let report = p.report()
+    assert_true(
+      report.cost == Some(1380) && report.alternate_cost == Some(2580),
+    )
+    assert_eq(report.sections[0].links.length(), n)
+    assert_eq(report.sections[0].links[0].reference_count, 2)
+    assert_true(p.apply(a) == a)
   }
-  assert_true(blocked)
-  assert_true(@moonsubsync.align_joint(a, a).apply(a) == a)
 }

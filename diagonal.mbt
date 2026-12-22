@@ -170,7 +170,7 @@ fn diagonal_edge(
   }
   {
     previous: Some(parent),
-    section: Some(section),
+    section: Some(Materialized(section)),
     cost: parent.cost + fit.price(),
   }
 }
