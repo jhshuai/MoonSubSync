@@ -54,9 +54,9 @@ experiment. It does not measure accuracy on unrelated translations.
 ## Use your own files
 
 ```text
-moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 ```
 
 The executable package is `cmd/moonsubsync` (Wasm or native). All commands
@@ -162,8 +162,12 @@ injected rate. This is a controlled experiment on real subtitle data.
 
 Start with `inspect ref.srt target.srt --joint`. If the reference omits a
 line in an otherwise continuous passage, try `--joint --bridge` or
-`@sync.align_joint(r, t, bridge=true)`. This allows one interior run of
-one or two unmatched cues on one side per section. At least two matched
+`@sync.align_joint(r, t, bridge=true)`. By default this allows one interior run of
+one or two unmatched cues on one side per section. Use
+`--joint --bridge --max-gaps 2` or `bridge=true, max_gaps=2` for two
+separated omissions. The per-section cap is 1..10000. Each gap needs
+two matched groups before another gap. Inspect `gaps` for each run's
+section, insertion indices and counts on both tracks. At least two matched
 groups must flank **each** side. Both enclosing gaps must be at most
 20 seconds. No extrapolation at a section edge is allowed.
 

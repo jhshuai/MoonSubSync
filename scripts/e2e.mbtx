@@ -359,6 +359,36 @@ async fn main {
     .join("\n\n")
   @fs.write_text(hole, reduced, create_mode=CreateNew)
   defer @fs.remove(hole, allow_missing=true)
+  let twice = "_build/twice-" + target + ".srt"
+  let twice_out = "_build/twice-out-" + target + ".srt"
+  let gaps = reduced
+    .split("\n\n")
+    .filter(s => !s.has_prefix("9\n"))
+    .map(s => s.to_owned())
+    .collect()
+    .join("\n\n")
+  @fs.write_text(twice, gaps, create_mode=CreateNew)
+  defer @fs.remove(twice)
+  let multiple = invoke(
+    target,
+    [
+      "align", twice, mixed, "-o", twice_out, "--joint", "--bridge", "--max-gaps",
+      "2",
+    ],
+    0,
+  )
+  defer @fs.remove(twice_out)
+  guard @json.parse(multiple)
+    is {
+      "gaps": Array([_, _]),
+      "interpolated": Array(
+        [{ "target": Number(4, ..), .. }, { "target": Number(8, ..), .. }],
+      ),
+      ..
+    } else {
+    fail("expected two interior omissions")
+  }
+  assert_eq(@fs.read_binary(twice_out), @fs.read_binary(golden))
   let repair = ["align", hole, mixed, "-o", restored, "--joint"]
   ignore(invoke(target, repair, 2))
   assert_false(@fs.exists(restored))

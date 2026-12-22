@@ -41,7 +41,7 @@ The following files retain that license.
 
 The runnable joint tests in `scripts/e2e.mbtx` also derive temporary fixtures
 from the two CC BY 3.0 tracks credited above. They split the first English
-cue, remove English cue 5 in the gap test and repeat the edited reference
+cue, remove English cue 5 (also cue 9 in the two-gap test) and repeat the edited reference
 700 seconds later in the ambiguity test. Spanish timestamps use factors
 25/24 and 20/19, rounded to milliseconds, followed by delays of 2500 and
 17500 ms. These are controlled edits, not separately sourced translations.

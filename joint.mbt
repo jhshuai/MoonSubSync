@@ -44,6 +44,7 @@ pub struct JointReport {
   sections : Array[JointSection]
   unmatched_reference : Array[Int32]
   internal_breaks : Array[ProjectedBreak]
+  gaps : Array[JointGap]
   interpolated : Array[Interpolation]
   blockers : Array[String]
 }
@@ -79,6 +80,7 @@ pub fn JointPlan::report(self : JointPlan) -> JointReport {
     distinguishing_starts: e.distinguishing_starts.copy(),
     unmatched_reference: e.unmatched_reference.copy(),
     internal_breaks: e.internal_breaks.copy(),
+    gaps: e.gaps.copy(),
     interpolated: e.interpolated.copy(),
     blockers: e.blockers.copy(),
   }
@@ -152,6 +154,7 @@ fn joint_project(
 ///|
 /// Fit a chapter of edited material with unknown cue splits and per-section
 /// clock rates. Each cuts~ pair forces a new section at that group start.
+/// With bridge=true, max_gaps~ limits separate interior omissions per section.
 /// Enable regroup~ for 1:3, 3:1 and 2:2 outer-envelope matching.
 /// Call report() to inspect cuts and competing explanations.
 ///
@@ -170,6 +173,7 @@ pub fn align_joint(
   target : Array[Span],
   max_shift_ms~ : Int32 = 300000,
   bridge~ : Bool = false,
+  max_gaps~ : Int32 = 1,
   regroup~ : Bool = false,
   curve~ : Bool = false,
   pins~ : Array[CuePin] = [],
@@ -180,6 +184,9 @@ pub fn align_joint(
   if max_shift_ms < 0 || max_shift_ms > 359999999 {
     raise InvalidTrack("max_shift_ms must be in 0..359999999")
   }
+  if max_gaps < 1 || max_gaps > 10000 || (!bridge && max_gaps != 1) {
+    raise InvalidTrack("max_gaps must be in 1..10000 and requires bridge mode")
+  }
   let grid = pin_grid(pins, reference.length(), target.length(), cuts~)
   let routes = search_joint(
     reference,
@@ -189,6 +196,7 @@ pub fn align_joint(
     grid,
     curve,
     regroup~,
+    max_gaps~,
   )
   let alternate_sections = if routes.length() > 1 {
     routes[1].trace(reference, target)
@@ -260,6 +268,7 @@ pub fn align_joint(
     distinguishing_starts,
     sections,
     unmatched_reference,
+    gaps: joint_gaps(sections),
     interpolated: interpolations(sections, reference, target),
     blockers,
     cost: routes.get(0).map(p => p.cost),

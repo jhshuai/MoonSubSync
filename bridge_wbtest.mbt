@@ -8,6 +8,10 @@ test "interpolation bounds agree with all feasible rate and intercept extremes" 
     start_ms: i * 5100 + 400 + i % 3 * 13,
     end_ms: i * 5100 + 1200 + i % 2 * 19,
   })
+  let clock = RollingClock::new()
+  for i, x in t {
+    clock.observe(x, r[i])
+  }
   let rate = best_rate(r, t, 940000, 1060000)
   guard feasible_rates(r, t, rate) is Some(bounds) else {
     fail("no calibration interval")
@@ -22,7 +26,7 @@ test "interpolation bounds agree with all feasible rate and intercept extremes" 
       high = high.max(base + votes.low + 75000000L)
     }
     assert_true(
-      projection_range(r, t, bounds, x) == (rounded_ms(low), rounded_ms(high)),
+      projection_range(clock, bounds, x) == (rounded_ms(low), rounded_ms(high)),
     )
   }
 }

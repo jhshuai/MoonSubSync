@@ -1,9 +1,9 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
-  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]... [--max-shift-ms N]
-  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
-  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
+  #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
+  #|moonsubsync align REFERENCE TARGET -o NEW [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
 
 ///|
 priv suberror CliError {
@@ -149,6 +149,15 @@ async fn run(args : Array[String]) -> Int32 {
     [.. rest, "--warp"] => (rest.to_owned(), true)
     _ => (cmd, false)
   }
+  let (cmd, max_gaps) = match cmd {
+    [.. rest, "--bridge", "--max-gaps", value] => {
+      let count = @string.parse_int(value, radix=10) catch {
+        _ => raise Message("expected a decimal --max-gaps value")
+      }
+      (rest.to_owned() + ["--bridge"], count)
+    }
+    _ => (cmd, 1)
+  }
   let (cmd, bridge) = match cmd {
     [.. rest, "--bridge"] => (rest.to_owned(), true)
     _ => (cmd, false)
@@ -205,6 +214,7 @@ async fn run(args : Array[String]) -> Int32 {
       target.track(),
       max_shift_ms=window,
       bridge~,
+      max_gaps~,
       regroup~,
       curve~,
       cuts~,

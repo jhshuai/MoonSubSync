@@ -56,3 +56,76 @@ test "do not extrapolate, cross a cut, or fill a long unsupported hole" {
   }
   assert_true(@moonsubsync.align_joint(t, t, bridge=true).apply(t) == t)
 }
+
+///|
+test "two omissions share one clock, preserve both cue runs and retain ranges" {
+  let t = Array::makei(9, i => cue(i * 4000, 1000))
+  let full = Array::makei(9, i => cue(500 + i * 3840, 960))
+  let r = [..full[:2], ..full[4:6], ..full[7:]]
+  assert_true(@moonsubsync.align_joint(r, t, bridge=true).report().cost is None)
+  let plan = @moonsubsync.align_joint(r, t, bridge=true, max_gaps=2)
+  let e = plan.report()
+  assert_true(e.cost == Some(2550))
+  assert_eq(e.sections.length(), 1)
+  assert_true(e.gaps.map(g => (g.target, g.target_count)) == [(2, 2), (6, 1)])
+  assert_true(e.interpolated.map(g => g.target) == [2, 3, 6])
+  for g in e.interpolated {
+    let value = full[g.target]
+    assert_true(
+      g.start_range_ms.0 <= value.start_ms &&
+      value.start_ms <= g.start_range_ms.1,
+    )
+    assert_true(
+      g.end_range_ms.0 <= value.end_ms && value.end_ms <= g.end_range_ms.1,
+    )
+  }
+  e.gaps.clear()
+  assert_eq(plan.report().gaps.length(), 2)
+  assert_true(plan.apply(t) == full)
+}
+
+///|
+test "alternate missing sides, respect minimum support and reject invalid limits" {
+  let full = Array::makei(8, i => cue(i * 4000, 1000))
+  let t = [..full[:5], ..full[6:]]
+  let r = [..full[:2], ..full[3:]]
+  let plan = @moonsubsync.align_joint(
+    r,
+    t,
+    bridge=true,
+    max_gaps=2,
+    max_shift_ms=0,
+  )
+  assert_true(
+    plan.report().gaps.map(x => (x.target_count, x.reference_count)) ==
+    [(1, 0), (0, 1)],
+  )
+  assert_true(plan.apply(t) == t)
+  let close = [..full[:2], full[3], ..full[5:]]
+  assert_true(
+    @moonsubsync.align_joint(
+      close,
+      full,
+      bridge=true,
+      max_gaps=2,
+      max_shift_ms=0,
+    ).report().cost
+    is None,
+  )
+  for limit in [-1, 0, 10001] {
+    assert_true(
+      (Some(@moonsubsync.align_joint(r, t, bridge=true, max_gaps=limit)) catch {
+        _ => None
+      })
+      is None,
+    )
+  }
+  assert_true(
+    (Some(@moonsubsync.align_joint(r, t, max_gaps=2)) catch { _ => None })
+    is None,
+  )
+  assert_true(
+    @moonsubsync.align_joint(r, t, bridge=true, max_gaps=2, max_shift_ms=0).report() ==
+    plan.report(),
+  )
+}

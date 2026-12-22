@@ -201,10 +201,14 @@ and exercise 10000 cues plus a separate 1200-cue split/merge workload.
 
 The optional bridge search adds a skip of one or two cues in exactly one
 track between consecutive matches. It costs 600 or 750 points respectively.
-At most one such event can occur per section, with two adjacent matched
+The default is one event per section. Each requires two adjacent matched
 groups required on each side and a maximum bracket of 20000 ms in both
 tracks. Skipped cues do not vote on rate or intercept. Competing skip
 locations participate in the same two-history ranking as cuts and joins.
+Each branch carries its gap count and the link index of the last skip.
+Ending a section resets both. For repeated omissions, build the fitted
+section's paired envelopes and feasible rate interval once and reuse
+them for every target-only endpoint.
 
 For each target-only endpoint x and feasible rate p, the possible intercepts
 in ticks are [max(v)−75000000, min(v)+75000000]. Adding xp yields a convex

@@ -13,14 +13,13 @@ pub struct Interpolation {
 /// Adding x*p gives a convex lower and a concave upper projection bound.
 /// Optimize on the whole feasible grid, not just at its endpoints.
 fn projection_range(
-  r : Array[Span],
-  t : Array[Span],
+  clock : RollingClock,
   interval : (Int32, Int32),
   x : Int32,
 ) -> (Int32, Int32) {
   fn extreme(lower : Bool) -> Int32 {
     fn value(p : Int32) -> Int64 {
-      let band = intercepts(r, t, p)
+      let band = clock.band(p)
       let base = x.to_int64() * p.to_int64()
       if lower {
         base + band.high - 75000000L
@@ -56,6 +55,7 @@ fn interpolations(
 ) -> Array[Interpolation] raise SyncError {
   let estimates = []
   for part in parts {
+    let mut cached : (RollingClock, (Int32, Int32))? = None
     let mut next = part.links[0].target
     for index, link in part.links {
       if next < link.target {
@@ -86,23 +86,31 @@ fn interpolations(
           next = link.target + link.target_count
           continue
         }
-        let refs = part.links.map(a => {
-          envelope_at(r, a.reference, a.reference_count)
-        })
-        let times = part.links.map(a => envelope_at(t, a.target, a.target_count))
-        guard feasible_rates(refs, times, part.rate_ppm) is Some(interval) else {
-          raise ReviewRequired("no consistent clock for interpolation")
+        let (clock, interval) = match cached {
+          Some(data) => data
+          None => {
+            let refs = part.links.map(a => {
+              envelope_at(r, a.reference, a.reference_count)
+            })
+            let times = part.links.map(a => {
+              envelope_at(t, a.target, a.target_count)
+            })
+            guard feasible_rates(refs, times, part.rate_ppm) is Some(range) else {
+              raise ReviewRequired("no consistent clock for interpolation")
+            }
+            let model = RollingClock::new()
+            for k, x in times {
+              model.observe(x, refs[k])
+            }
+            cached = Some((model, range))
+            (model, range)
+          }
         }
         for i = next; i < link.target; i = i + 1 {
           estimates.push(Interpolation::{
             target: i,
-            start_range_ms: projection_range(
-              refs,
-              times,
-              interval,
-              t[i].start_ms,
-            ),
-            end_range_ms: projection_range(refs, times, interval, t[i].end_ms),
+            start_range_ms: projection_range(clock, interval, t[i].start_ms),
+            end_range_ms: projection_range(clock, interval, t[i].end_ms),
           })
         }
       }
@@ -110,4 +118,39 @@ fn interpolations(
     }
   }
   estimates
+}
+
+///|
+/// An interior omission, distinct from unused passages between edits.
+/// Exactly one count is positive. Starts are insertion indices on each axis.
+#derive(Eq, ToJson)
+pub struct JointGap {
+  section : Int32
+  target : Int32
+  reference : Int32
+  target_count : Int32
+  reference_count : Int32
+}
+
+///|
+fn joint_gaps(sections : Array[JointSection]) -> Array[JointGap] {
+  let result = []
+  for section, part in sections {
+    for i in 1..<part.links.length() {
+      let left = part.links[i - 1]
+      let right = part.links[i]
+      let target = left.target + left.target_count
+      let reference = left.reference + left.reference_count
+      if target != right.target || reference != right.reference {
+        result.push({
+          section,
+          target,
+          reference,
+          target_count: right.target - target,
+          reference_count: right.reference - reference,
+        })
+      }
+    }
+  }
+  result
 }

@@ -92,7 +92,7 @@ priv struct JointSearch {
   r : Array[Span]
   t : Array[Span]
   window : Int32
-  bridge : Bool
+  max_gaps : Int32
   shapes : Array[(Int32, Int32)]
   curve : Bool
   clock : RollingClock
@@ -136,9 +136,15 @@ fn possible_delta(r : Int32, t : Int32) -> Bool {
 }
 
 ///|
+priv struct GapState {
+  count : Int32
+  last : Int32
+}
+
+///|
 priv enum Step {
-  Visit(Int32, Int32, Int32, Int32)
-  Accept(JointLink, Span, Span, Int32, Int32)
+  Visit(Int32, Int32, Int32, GapState)
+  Accept(JointLink, Span, Span, Int32, GapState)
   Rewind((Int32, Int32))
 }
 
@@ -166,7 +172,7 @@ fn JointSearch::schedule(
   refs : Array[Span],
   times : Array[Span],
   grouping : Int32,
-  gap_at : Int32,
+  gap_at : GapState,
 ) -> Unit raise SyncError {
   if i >= self.t.length() ||
     j >= self.r.length() ||
@@ -228,7 +234,7 @@ fn JointSearch::explore(
   start : Int32,
   column : Int32,
 ) -> Unit raise SyncError {
-  let stack : Array[Step] = [Visit(start, column, 0, -1)]
+  let stack : Array[Step] = [Visit(start, column, 0, { count: 0, last: 0, })]
   let links = []
   let refs = []
   let times = []
@@ -264,7 +270,7 @@ fn JointSearch::explore(
         let i = link.target + link.target_count
         let j = link.reference + link.reference_count
         let len = links.length()
-        if (gap_at < 0 || len >= gap_at + 2) &&
+        if len >= gap_at.last + 2 &&
           len >= 4 &&
           t.end_ms - times[0].start_ms >= 10000 {
           let chosen = if self.curve &&
@@ -290,7 +296,7 @@ fn JointSearch::explore(
             }
           }
         }
-        if self.bridge && gap_at < 0 && len >= 2 {
+        if gap_at.count < self.max_gaps && len >= gap_at.last + 2 {
           for (dt, dr) in [(0, 2), (0, 1), (2, 0), (1, 0)] {
             let ti = i + dt
             let ri = j + dr
@@ -303,7 +309,12 @@ fn JointSearch::explore(
               self.r[ri].start_ms - r.end_ms > 20000 {
               continue
             }
-            stack.push(Visit(ti, ri, penalty + 600 + 150 * (dt + dr - 1), len))
+            stack.push(
+              Visit(ti, ri, penalty + 600 + 150 * (dt + dr - 1), {
+                count: gap_at.count + 1,
+                last: len,
+              }),
+            )
           }
         }
         stack.push(Visit(i, j, penalty, gap_at))
@@ -323,6 +334,7 @@ fn search_joint(
   grid : PinGrid,
   curve : Bool,
   regroup~ : Bool = false,
+  max_gaps~ : Int32 = 1,
   budget~ : Int32 = 8000000,
 ) -> Array[Route] raise SyncError {
   if !bridge && forced_diagonal(r, t, window, grid, curve) is Some(routes) {
@@ -354,7 +366,11 @@ fn search_joint(
     r,
     t,
     window,
-    bridge,
+    max_gaps: if bridge {
+      max_gaps
+    } else {
+      0
+    },
     curve,
     grid,
     clock: RollingClock::new(),
