@@ -479,3 +479,16 @@ corrected timeline. The returned transfer plan supports the usual
 one exact source millisecond inside the same guide section. Rounding
 can skip or duplicate milliseconds, so even a forward projection can
 require manual review on the way back.
+
+## Measure an export against a checked track
+
+Run `moonsubsync accuracy EXPECTED ACTUAL --tolerance-ms 75` on two
+tracks with the same cue order. Exit 2 means at least one endpoint exceeds
+the inclusive tolerance. The library equivalent is `measure_accuracy`.
+Each cue contributes its larger absolute endpoint error to nearest-rank
+median and p95. The absolute total includes both endpoints. Each consecutive
+failure run reports inclusive zero-based indices and signed errors at
+its first worst cue. This checks timings only. Verify correspondence first.
+
+The offline Sintel example inserts one 350 ms error into 26 cues. Its p95
+is still zero, while the maximum and failure run reveal the damaged cue.

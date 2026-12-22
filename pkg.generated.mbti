@@ -19,6 +19,8 @@ pub fn fit_clock(Array[Span], Array[Span], max_shift_ms? : Int32) -> ClockPlan r
 
 pub fn fit_warp(Array[Span], Array[Span], pins~ : Array[CuePin], max_shift_ms? : Int32) -> WarpPlan raise SyncError
 
+pub fn measure_accuracy(Array[Span], Array[Span], tolerance_ms? : Int32) -> Accuracy raise SyncError
+
 pub fn parse_srt(String) -> Document raise SyncError
 
 pub fn parse_webvtt(String) -> Document raise SyncError
@@ -38,6 +40,18 @@ pub suberror SyncError {
 pub impl Show for SyncError
 
 // Types and methods
+#derive(Eq, @json.ToJson)
+pub struct Accuracy {
+  cues : Int32
+  tolerance_ms : Int32
+  outside : Int32
+  median_ms : Int32
+  p95_ms : Int32
+  maximum_ms : Int32
+  total_absolute_ms : Int64
+  runs : Array[ErrorRun]
+}
+
 #derive(Eq, @json.ToJson)
 pub struct Anchor {
   target : Int32
@@ -113,6 +127,15 @@ pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
 pub fn Document::render_transfer(Self, TransferPlan) -> String raise SyncError
 pub fn Document::render_warp(Self, WarpPlan) -> String raise SyncError
 pub fn Document::track(Self) -> Array[Span]
+
+#derive(Eq, @json.ToJson)
+pub struct ErrorRun {
+  first : Int32
+  last : Int32
+  worst : Int32
+  start_delta_ms : Int32
+  end_delta_ms : Int32
+}
 
 #derive(Eq, @json.ToJson)
 pub struct Interpolation {

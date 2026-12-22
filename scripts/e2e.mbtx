@@ -192,6 +192,20 @@ async fn main {
     create_mode=CreateNew,
   )
   defer @fs.remove(anomaly)
+  let scores = invoke(target, ["accuracy", golden, anomaly], 2)
+  guard @json.parse(scores)
+    is {
+      "outside": Number(1, ..),
+      "maximum_ms": Number(350, ..),
+      "p95_ms": Number(0, ..),
+      ..
+    } else {
+    fail("expected one 350 ms outlier")
+  }
+  ignore(
+    invoke(target, ["accuracy", golden, anomaly, "--tolerance-ms", "350"], 0),
+  )
+  ignore(invoke(target, ["accuracy", golden, golden, "--tolerance-ms", "0"], 0))
   let clean = invoke(target, ["diagnose", r, golden], 0)
   let diagnosis = invoke(target, ["diagnose", r, anomaly], 2)
   guard @json.parse(diagnosis) is { "suspects": Array([Number(8, ..)]), .. } else {

@@ -1,6 +1,7 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
+  #|moonsubsync accuracy EXPECTED ACTUAL [--tolerance-ms N]
   #|moonsubsync diagnose REFERENCE TARGET
   #|moonsubsync transfer REFERENCE GUIDE COMPANION [-o NEW] --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]... [--max-shift-ms N]
   #|moonsubsync inspect REFERENCE TARGET [--grouped | --same-order-clock | --warp --pin T:R... | --joint [--regroup] [--curve | --adaptive] [--bridge [--max-gaps N]] [--pin T:R | --cut T:R]...] [--max-shift-ms N]
@@ -135,6 +136,23 @@ async fn run(args : Array[String]) -> Int32 {
   if args == ["--help"] {
     @stdio.stdout.text.write(usage + "\n")
     return 0
+  }
+  if args is ["accuracy", expected, actual, .. rest] {
+    let tolerance_ms = match rest {
+      [] => 75
+      ["--tolerance-ms", n] =>
+        @string.parse_int(n, radix=10) catch {
+          _ => raise Message("expected integer tolerance in milliseconds")
+        }
+      _ => raise Message(usage)
+    }
+    let a = @sync.measure_accuracy(
+      load(expected).track(),
+      load(actual).track(),
+      tolerance_ms~,
+    )
+    @stdio.stdout.text.write(ToJson::to_json(a).stringify() + "\n")
+    return if a.outside == 0 { 0 } else { 2 }
   }
   if args is ["diagnose", r, t] {
     let result = @sync.diagnose_clock(load(r).track(), load(t).track())
