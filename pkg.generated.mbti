@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "jhshuai/moonsubsync"
 
 import {
@@ -70,9 +70,7 @@ pub struct ClockPartition {
   tied : Bool
 }
 
-pub struct ClockPlan {
-  // private fields
-}
+type ClockPlan
 pub fn ClockPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn ClockPlan::report(Self) -> ClockReport
 
@@ -118,9 +116,7 @@ pub(all) struct CuePin {
   reference : Int32
 }
 
-pub struct Document {
-  // private fields
-}
+type Document
 pub fn Document::render(Self, Array[Span]) -> String raise SyncError
 pub fn Document::render_clock(Self, ClockPlan) -> String raise SyncError
 pub fn Document::render_joint(Self, JointPlan) -> String raise SyncError
@@ -162,9 +158,7 @@ pub struct JointLink {
   reference_count : Int32
 }
 
-pub struct JointPlan {
-  // private fields
-}
+type JointPlan
 pub fn JointPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn JointPlan::report(Self) -> JointReport
 pub fn JointPlan::reverse_transfer(Self, Array[Span]) -> TransferPlan raise SyncError
@@ -204,9 +198,7 @@ pub struct Knot {
   rate_ppm : Int32
 }
 
-pub struct Plan {
-  // private fields
-}
+type Plan
 pub fn Plan::report(Self) -> Report
 
 #derive(Eq, @json.ToJson)
@@ -262,9 +254,7 @@ pub struct TimingDiagnosis {
   edges : Array[Int32]
 }
 
-pub struct TransferPlan {
-  // private fields
-}
+type TransferPlan
 pub fn TransferPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn TransferPlan::report(Self) -> TransferReport
 
@@ -275,9 +265,7 @@ pub struct TransferReport {
   blockers : Array[String]
 }
 
-pub struct WarpPlan {
-  // private fields
-}
+type WarpPlan
 pub fn WarpPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
 pub fn WarpPlan::project_ms(Self, Int32) -> Int32 raise SyncError
 pub fn WarpPlan::report(Self) -> WarpReport

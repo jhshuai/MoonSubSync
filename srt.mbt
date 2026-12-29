@@ -1,10 +1,10 @@
 ///|
 /// Retain every line including CR suffixes and the final empty line.
-pub struct Document {
-  priv lines : Array[String]
-  priv positions : Array[Int32]
-  priv timings : Array[Span]
-  priv vtt : Array[VttRow]?
+struct Document {
+  lines : Array[String]
+  positions : Array[Int32]
+  timings : Array[Span]
+  vtt : Array[VttRow]?
 }
 
 ///|

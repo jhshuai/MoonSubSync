@@ -17,10 +17,10 @@ pub struct WarpReport {
 }
 
 ///|
-pub struct WarpPlan {
-  priv original : Array[Span]
-  priv corrected : Array[Span]
-  priv evidence : WarpReport
+struct WarpPlan {
+  original : Array[Span]
+  corrected : Array[Span]
+  evidence : WarpReport
 }
 
 ///|

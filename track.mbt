@@ -46,10 +46,10 @@ pub struct Report {
 
 ///|
 /// Plan internals do not share mutable arrays with report consumers.
-pub struct Plan {
-  priv original : Array[Span]
-  priv corrected : Array[Span]
-  priv evidence : Report
+struct Plan {
+  original : Array[Span]
+  corrected : Array[Span]
+  evidence : Report
 }
 
 ///|

@@ -118,10 +118,10 @@ pub struct ClockReport {
 
 ///|
 /// Keep scaled durations separate from ordinary translation plans.
-pub struct ClockPlan {
-  priv input : Array[Span]
-  priv projected : Array[Span]
-  priv evidence : ClockReport
+struct ClockPlan {
+  input : Array[Span]
+  projected : Array[Span]
+  evidence : ClockReport
 }
 
 ///|

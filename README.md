@@ -25,11 +25,37 @@ Use UTF-8 SRT or [WebVTT](#webvtt-files) in any input role.
 | Known corresponding cue pairs on a continuous timeline | [Calibrate with anchors](#calibrate-a-continuous-variable-speed-track) |
 | Several translations share a source timeline | [Transfer a guide correction](#reuse-a-correction-for-another-language) |
 
+## Install
+
+Use [MoonBit](https://www.moonbitlang.com/download/) with matching core.
+CI uses `moonc 1.0.0-rc3+59b6157b9`. Check your compiler with
+`moon version --all`. For the [published library](https://mooncakes.io/docs/jhshuai/moonsubsync),
+run these commands in your own MoonBit module.
+
+```sh
+moon update
+moon add jhshuai/moonsubsync@0.1.0
+```
+
+Import `"jhshuai/moonsubsync" @sync` in your package as shown in
+[Library](#library). For the CLI and example files, build from source.
+
+```sh
+git clone https://github.com/jhshuai/MoonSubSync.git
+cd MoonSubSync
+moon build --target wasm --deny-warn
+moon run cmd/moonsubsync --target wasm -- --version
+```
+
+The last command prints `moonsubsync 0.1.0`. Native builds also require
+a C compiler. On Windows use an MSVC developer shell for native builds.
+The library supports Wasm, Wasm-GC, JavaScript and native.
+The file-based CLI supports Wasm and native.
+
 ## Try it offline
 
-Use [MoonBit](https://www.moonbitlang.com/download/) with matching core
-(tested toolchain for development: `1.0.0-rc2+ca74ebe6d`). No other Mooncakes
-packages, model files or video tools are required.
+Run from the repository root. No other Mooncakes packages, model files
+or video tools are required.
 
 ```sh
 moon run cmd/moonsubsync --target wasm -- inspect examples/sintel/reference.srt examples/sintel/delayed.srt
@@ -77,7 +103,7 @@ on the actual edit.
 
 ## Library
 
-From a local workspace containing this module, import
+After installing the dependency or adding this module to your workspace, import
 `"jhshuai/moonsubsync" @sync` in your `moon.pkg`. In a raising function:
 
 ```moonbit

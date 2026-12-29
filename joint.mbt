@@ -51,11 +51,11 @@ pub struct JointReport {
 }
 
 ///|
-pub struct JointPlan {
-  priv original : Array[Span]
-  priv corrected : Array[Span]
-  priv evidence : JointReport
-  priv limit : Int32
+struct JointPlan {
+  original : Array[Span]
+  corrected : Array[Span]
+  evidence : JointReport
+  limit : Int32
 }
 
 ///|

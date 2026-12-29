@@ -9,10 +9,10 @@ pub struct TransferReport {
 }
 
 ///|
-pub struct TransferPlan {
-  priv original : Array[Span]
-  priv corrected : Array[Span]
-  priv evidence : TransferReport
+struct TransferPlan {
+  original : Array[Span]
+  corrected : Array[Span]
+  evidence : TransferReport
 }
 
 ///|
