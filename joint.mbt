@@ -52,6 +52,12 @@ pub struct JointReport {
 
 ///|
 struct JointPlan {
+  reference : Array[Span]
+  bridge : Bool
+  max_gaps : Int32
+  regroup : Bool
+  curve : Bool
+  adaptive : Bool
   original : Array[Span]
   corrected : Array[Span]
   evidence : JointReport
@@ -286,5 +292,16 @@ pub fn align_joint(
       evidence, reference, target, corrected, max_shift_ms,
     ),
   }
-  { original: target.copy(), corrected, evidence, limit: max_shift_ms, }
+  {
+    reference: reference.copy(),
+    bridge,
+    max_gaps,
+    regroup,
+    curve,
+    adaptive,
+    original: target.copy(),
+    corrected,
+    evidence,
+    limit: max_shift_ms,
+  }
 }

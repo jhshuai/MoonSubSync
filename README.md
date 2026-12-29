@@ -560,3 +560,20 @@ Spanish. Dutch cues 8 and 9 meet at 42.500 s where Spanish leaves a
 one-second pause. Neither translation is automatically authoritative.
 The offline suite checks refusal of a forced joint export and then
 chooses the Spanish onset explicitly, comparing every other byte.
+
+## Challenge one match
+
+`moonsubsync replacement REF TARGET 7 --joint` re-solves the complete
+track after forbidding the seventh cue's exact group (both starts and
+widths). The library call is `plan.replacement(6)`. This finds a competing
+match even when the best two original paths agree at that cue. Original
+pins, cuts, speed modes, gap limits and shift window still apply.
+
+Compare cost increase, changed target indices, symmetric cut differences,
+signed endpoint movement and maximum displacement over the entire track.
+A null replacement means no feasible path within these constraints.
+A null link inside a replacement means interpolation. An exhausted search
+raises an error. A tied replacement describes just one best alternative.
+Replacement blockers describe projection failures. Baseline ambiguity
+still returns exit 2. This diagnostic never writes or approves subtitles.
+Each call costs a fresh search, so use it selectively.

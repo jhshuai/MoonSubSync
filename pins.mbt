@@ -10,6 +10,7 @@ pub(all) struct CuePin {
 /// Odd positions designate pins. Even positions label the open rectangles
 /// between them. Matching indices must carry identical labels on both axes.
 priv struct PinGrid {
+  excluded : JointLink?
   rows : Array[Int32]
   columns : Array[Int32]
   sorted : Array[CuePin]
@@ -70,6 +71,7 @@ fn pin_grid(
     }
   }
   {
+    excluded: None,
     breaks,
     rows: labels(t, sorted.map(p => p.target)),
     columns: labels(r, sorted.map(p => p.reference)),
@@ -87,6 +89,13 @@ fn PinGrid::permits(
   m : Int32,
   n : Int32,
 ) -> Bool {
+  if self.excluded is Some(g) &&
+    g.target == i &&
+    g.reference == j &&
+    g.target_count == m &&
+    g.reference_count == n {
+    return false
+  }
   if self.rows[i] != self.columns[j] {
     return false
   }

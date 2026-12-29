@@ -160,6 +160,7 @@ pub struct JointLink {
 
 type JointPlan
 pub fn JointPlan::apply(Self, Array[Span]) -> Array[Span] raise SyncError
+pub fn JointPlan::replacement(Self, Int32) -> Replacement? raise SyncError
 pub fn JointPlan::report(Self) -> JointReport
 pub fn JointPlan::reverse_transfer(Self, Array[Span]) -> TransferPlan raise SyncError
 pub fn JointPlan::transfer(Self, Array[Span]) -> TransferPlan raise SyncError
@@ -206,6 +207,19 @@ pub struct ProjectedBreak {
   left_target : Int32
   end_ms : Int32
   next_start_ms : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Replacement {
+  cost_increase : Int32
+  tied : Bool
+  link : JointLink?
+  start_delta_ms : Int32
+  end_delta_ms : Int32
+  max_displacement_ms : Int32
+  changed_targets : Array[Int32]
+  changed_cuts : Array[CuePin]
+  blockers : Array[String]
 }
 
 #derive(Eq, @json.ToJson)

@@ -1,6 +1,7 @@
 ///|
 let usage =
   #|UTF-8 SRT or WebVTT. Output keeps the target or companion format. Positions start at 1.
+  #|moonsubsync replacement REFERENCE TARGET CUE --joint [same options as inspect]
   #|moonsubsync --version
   #|moonsubsync partition REFERENCE TARGET
   #|moonsubsync repair REFERENCE TRUSTED CUE[,CUE...] [-o NEW]
@@ -289,6 +290,13 @@ async fn run(args : Array[String]) -> Int32 {
   if !joint && !warp && !pins.is_empty() {
     raise Message("--pin requires --joint or --warp")
   }
+  let (cmd, probe) = match cmd {
+    ["replacement", r, t, index] => {
+      guard joint else { raise Message("replacement requires --joint") }
+      (["inspect", r, t], Some(pin_number(index)))
+    }
+    _ => (cmd, None)
+  }
   let reverse = cmd is ["reverse", ..]
   let (cmd, companion) = match cmd {
     ["transfer", r, t, c, .. rest] | ["reverse", r, t, c, .. rest] => {
@@ -324,6 +332,22 @@ async fn run(args : Array[String]) -> Int32 {
       pins~,
     )
     let report = plan.report()
+    if probe is Some(i) {
+      let alternative = plan.replacement(i) catch {
+        @sync.ReviewRequired(msg) => {
+          @stdio.stderr.text.write(msg + "\n")
+          return 2
+        }
+        e => raise e
+      }
+      let analysis : Json = {
+        "baseline": ToJson::to_json(report.confidence[i]),
+        "replacement": ToJson::to_json(alternative),
+        "blockers": ToJson::to_json(report.blockers),
+      }
+      @stdio.stdout.text.write(analysis.stringify() + "\n")
+      return if report.blockers.is_empty() { 0 } else { 2 }
+    }
     if companion is Some(path) {
       let doc = load(path)
       let transfer = if reverse {

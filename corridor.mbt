@@ -124,6 +124,7 @@ fn floor_pair(
   if n < 4 ||
     r.length() <= n ||
     t[last].end_ms - t[0].start_ms < 10000 ||
+    grid.excluded is Some(_) ||
     !grid.sorted.is_empty() {
     return None
   }
