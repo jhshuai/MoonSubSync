@@ -185,6 +185,7 @@ async fn main {
   assert_eq(@fs.read_text(t), fixture)
   let output = "_build/sintel-" + target + ".srt"
   @fs.mkdir("_build", allow_existing=true)
+  check_steel(target)
   let anomaly = "_build/anomaly-" + target + ".srt"
   @fs.write_text(
     anomaly,
@@ -616,5 +617,63 @@ async fn main {
   assert_eq(@fs.read_binary(output), @fs.read_binary(golden))
   println(
     "Sintel \{target}: 26 cues, split cue, clock fit, two shifts, byte-exact restoration, review and overwrite guards passed",
+  )
+}
+
+///|
+async fn check_steel(target : String) -> Unit {
+  let es = "examples/steel/es.srt"
+  let de = "examples/steel/de.srt"
+  let nl = "examples/steel/nl.srt"
+  let out = "_build/steel-" + target + ".srt"
+  guard !@fs.exists(out) else { fail("choose a free Steel output path") }
+  let one = invoke(target, ["accuracy", es, de, "--tolerance-ms", "0"], 2)
+  guard @json.parse(one)
+    is {
+      "cues": Number(76, ..),
+      "runs": Array(
+        [{ "first": Number(8, ..), "start_delta_ms": Number(-800, ..), .. }],
+      ),
+      ..
+    } else {
+    fail("lost German onset")
+  }
+  let two = invoke(target, ["accuracy", es, nl, "--tolerance-ms", "0"], 2)
+  guard @json.parse(two)
+    is {
+      "outside": Number(2, ..),
+      "runs": Array(
+        [
+          {
+            "first": Number(7, ..),
+            "last": Number(8, ..),
+            "end_delta_ms": Number(500, ..),
+            ..
+          },
+        ],
+      ),
+      ..
+    } else {
+    fail("lost Dutch boundary")
+  }
+  guard @json.parse(invoke(target, ["diagnose", de, es], 2))
+    is { "suspects": Array([Number(8, ..)]), .. } else {
+    fail("expected one localized disagreement")
+  }
+  let flags = ["--joint", "--max-shift-ms", "3000"]
+  ignore(invoke(target, ["align", es, de, "-o", out, ..flags], 2))
+  assert_false(@fs.exists(out))
+  // A human explicitly chooses Spanish timing for this exercise.
+  ignore(invoke(target, ["repair", de, es, "9", "-o", out], 0))
+  defer @fs.remove(out)
+  let expected = @fs.read_text(de).replace(
+    old="00:00:42,200 --> 00:00:45,000",
+    new="00:00:43,000 --> 00:00:45,000",
+  )
+  assert_eq(@fs.read_text(out), expected)
+  ignore(invoke(target, ["accuracy", es, out, "--tolerance-ms", "0"], 0))
+  assert_eq(one, invoke(target, ["accuracy", es, de, "--tolerance-ms", "0"], 2))
+  println(
+    "Steel: real 800 ms onset and two touching boundary differences, refusal and selected repair passed",
   )
 }

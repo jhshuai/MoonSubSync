@@ -550,3 +550,13 @@ its first worst cue. This checks timings only. Verify correspondence first.
 
 The offline Sintel example inserts one 350 ms error into 26 cues. Its p95
 is still zero, while the maximum and failure run reveal the damaged cue.
+
+## Review real translation differences
+
+Run `moon run cmd/moonsubsync --target wasm -- accuracy examples/steel/es.srt examples/steel/de.srt`.
+These [Tears of Steel timings](THIRD_PARTY.md) have no injected drift.
+Exit 2 identifies cue 9 starting at 42.200 s in German and 43.000 s in
+Spanish. Dutch cues 8 and 9 meet at 42.500 s where Spanish leaves a
+one-second pause. Neither translation is automatically authoritative.
+The offline suite checks refusal of a forced joint export and then
+chooses the Spanish onset explicitly, comparing every other byte.

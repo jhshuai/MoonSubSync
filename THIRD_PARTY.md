@@ -70,3 +70,16 @@ CRLF, alternate arrow spacing and a cue alignment setting.
 The regrouping exercise divides the same first English Sintel cue into three parts with two synthetic labels. All changes are temporary.
 
 The diagnostic fixture extends the ninth Spanish Sintel cue by 350 ms in a temporary copy.
+
+## Tears of Steel
+
+© Blender Foundation / Blender Institute, [Tears of Steel](https://mango.blender.org/about/),
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Timing fixtures
+in `examples/steel` retain the 76 start/end pairs per file from the
+[official subtitle downloads](https://mango.blender.org/download/).
+Dialogue is replaced with language and sequence labels. Numbering and
+newlines are normalized. Upstream SHA-256 values:
+
+* [Spanish](https://download.blender.org/demo/movies/ToS/subtitles/TOS-es.srt) `b1936989cf42eda28988ec9120a80b7303562ea6429e49441160ba688da39a5c`
+* [German](https://download.blender.org/demo/movies/ToS/subtitles/TOS-de.srt) `666685daa9064a5a59144e47bddd2d570bbdda199df6e4e39f3273e479ab1f4b`
+* [Dutch](https://download.blender.org/demo/movies/ToS/subtitles/TOS-nl.srt) `1146fe8a924306d680d9b7c82cf652e56e9f1ed28c81142fa477daee04b45b58`
