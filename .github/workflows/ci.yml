@@ -36,5 +36,13 @@ jobs:
       - run: moon check --deny-warn --target wasm,wasm-gc,js,native
       - run: moon build --deny-warn --target wasm,wasm-gc,js,native
       - run: moon test --deny-warn --target wasm,wasm-gc,js,native
+      - run: moon test --release --deny-warn --target wasm,wasm-gc,js,native
+      - name: Measure release alignment time and process peak RSS
+        if: runner.os == 'Linux'
+        run: |
+          moon build --release --target native --deny-warn
+          binary=$(find _build/native/release/build/cmd/bench -type f -executable -name 'bench*' -print -quit)
+          test -n "$binary"
+          /usr/bin/time -v "$binary"
       - run: moon run --deny-warn scripts/e2e.mbtx -- wasm
       - run: moon run --deny-warn scripts/e2e.mbtx -- native

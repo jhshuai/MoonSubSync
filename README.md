@@ -577,3 +577,19 @@ raises an error. A tied replacement describes just one best alternative.
 Replacement blockers describe projection failures. Baseline ambiguity
 still returns exit 2. This diagnostic never writes or approves subtitles.
 Each call costs a fresh search, so use it selectively.
+
+## Measure scaling
+
+Run `moon run cmd/bench --target wasm --release` or use `--target native`.
+A deterministic 1,000 / 5,000 / 10,000 cue track alternates 300 and
+1,200 ms offsets every 250 cues. A 1,500 ms window isolates the true
+pairs. Each mode runs one warm-up and three measured solves, including
+projection and confidence generation. The median excludes report copying.
+Adaptive mode can choose affine sections here. This workload measures
+the cost of enabling that search on piecewise shifts. See the 4,800-cue
+test in `confidence_test.mbt` for curved tracks, splits and missing cues.
+
+Every run requires exact reconstruction, section counts and complete
+coverage. A median above 15 seconds fails as a coarse regression guard.
+Linux CI records peak RSS for the whole native benchmark process using
+GNU time. Compare only runs on similar hosts and compiler versions.
