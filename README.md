@@ -10,6 +10,30 @@ timing halfway through a film. For smooth speed changes, try
 Use it for tracks with similar cue boundaries. A different script with a
 similar rhythm can still match. Review the inferred anchors before delivery.
 
+## Browser studio
+
+Download **MoonSubSync-Studio** from a successful [Verify run](https://github.com/jhshuai/MoonSubSync/actions/workflows/ci.yml)
+while signed into GitHub, unzip it and open `MoonSubSync.html` in a current
+browser with WebAssembly GC and workers enabled. Or build it from the
+repository root with matching MoonBit and core:
+
+```sh
+moon build --target wasm-gc --release --deny-warn
+moon run --deny-warn scripts/studio.mbtx
+```
+
+The single file in `_build` includes the solver and [Sintel sample](THIRD_PARTY.md).
+Select **Load Sintel** to see 26 cues, two offsets and the cut before cue 13.
+Drop a reference and translation onto the two inputs and click **Align tracks**.
+Compare the amber original with the corrected track, then **Challenge** a
+match to see what happens without it. Adjusting either input or a setting
+discards the pending export. **Download** writes the corrected translation
+only when the solver and output checks pass. Blocked cases can be reviewed
+with the CLI for explicit pins and cuts.
+
+The studio runs joint alignment in a local worker. No subtitle is uploaded.
+Use the CLI if local HTML workers are blocked by browser policy.
+
 ## Choose a workflow
 
 Use UTF-8 SRT or [WebVTT](#webvtt-files) in any input role.
@@ -34,7 +58,7 @@ run these commands in your own MoonBit module.
 
 ```sh
 moon update
-moon add jhshuai/moonsubsync@0.1.0
+moon add jhshuai/moonsubsync@0.1.1
 ```
 
 Import `"jhshuai/moonsubsync" @sync` in your package as shown in
@@ -47,7 +71,7 @@ moon build --target wasm --deny-warn
 moon run cmd/moonsubsync --target wasm -- --version
 ```
 
-The last command prints `moonsubsync 0.1.0`. Native builds also require
+The last command prints `moonsubsync 0.1.1`. Native builds also require
 a C compiler. On Windows use an MSVC developer shell for native builds.
 The library supports Wasm, Wasm-GC, JavaScript and native.
 The file-based CLI supports Wasm and native.

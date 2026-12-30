@@ -1,0 +1,28 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/base64",
+}
+----
+
+///|
+async fn main {
+  let html = @fs.read_text("web/index.html")
+  let packed = html
+    .replace(
+      old="__SOLVER__",
+      new=@base64.encode(
+        @fs.read_binary("_build/wasm-gc/release/build/cmd/studio/studio.wasm"),
+      ),
+    )
+    .replace(
+      old="__REF__",
+      new=@base64.encode(@fs.read_binary("examples/sintel/reference.srt")),
+    )
+    .replace(
+      old="__TARGET__",
+      new=@base64.encode(@fs.read_binary("examples/sintel/delayed.srt")),
+    )
+  @fs.write_text("_build/MoonSubSync.html", packed)
+  println("Open _build/MoonSubSync.html locally")
+}

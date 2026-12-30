@@ -31,6 +31,7 @@ jobs:
       - run: moon version --all
       - run: moon fmt --check
       - run: moon fmt scripts/e2e.mbtx --check
+      - run: moon fmt scripts/studio.mbtx --check
       - run: moon info
       - run: git diff --exit-code -- pkg.generated.mbti cmd/moonsubsync/pkg.generated.mbti
       - run: moon check --deny-warn --target wasm,wasm-gc,js,native
@@ -46,3 +47,14 @@ jobs:
           /usr/bin/time -v "$binary"
       - run: moon run --deny-warn scripts/e2e.mbtx -- wasm
       - run: moon run --deny-warn scripts/e2e.mbtx -- native
+      - name: Bundle offline browser studio
+        if: runner.os == 'Linux'
+        run: |
+          moon build --target wasm-gc --release --deny-warn
+          moon run --deny-warn scripts/studio.mbtx
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: MoonSubSync-Studio
+          path: _build/MoonSubSync.html
+          if-no-files-found: error

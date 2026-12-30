@@ -150,7 +150,7 @@ async fn export_result(result : String, out : String?) -> Unit {
 ///|
 async fn run(args : Array[String]) -> Int32 {
   if args == ["--version"] {
-    @stdio.stdout.text.write("moonsubsync 0.1.0\n")
+    @stdio.stdout.text.write("moonsubsync 0.1.1\n")
     return 0
   }
   if args is ["partition", r, t] {
@@ -342,7 +342,10 @@ async fn run(args : Array[String]) -> Int32 {
       }
       let analysis : Json = {
         "baseline": ToJson::to_json(report.confidence[i]),
-        "replacement": ToJson::to_json(alternative),
+        "replacement": match alternative {
+          Some(a) => ToJson::to_json(a)
+          None => Json::null()
+        },
         "blockers": ToJson::to_json(report.blockers),
       }
       @stdio.stdout.text.write(analysis.stringify() + "\n")

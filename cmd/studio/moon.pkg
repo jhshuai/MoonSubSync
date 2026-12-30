@@ -1,0 +1,8 @@
+import {
+  "jhshuai/moonsubsync" @sync,
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "+wasm-gc"
+
+pkgtype(kind: "foreign_library")

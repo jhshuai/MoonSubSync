@@ -194,8 +194,8 @@ async fn main {
   )
   defer @fs.remove(anomaly)
   let version = invoke(target, ["--version"], 0).trim().to_owned()
-  assert_eq(version, "moonsubsync 0.1.0")
-  assert_true(@fs.read_text("moon.mod").contains("version = \"0.1.0\""))
+  assert_eq(version, "moonsubsync 0.1.1")
+  assert_true(@fs.read_text("moon.mod").contains("version = \"0.1.1\""))
   let partition = invoke(target, ["partition", golden, golden], 0)
   guard @json.parse(partition) is { "cuts": Array([]), "tied": False, .. } else {
     fail("unexpected edit in clean track")
@@ -491,6 +491,24 @@ async fn main {
   defer @fs.remove(repeat, allow_missing=true)
   let request = ["align", repeat, mixed, "-o", pinned, "--joint", "--bridge"]
   let window = ["--max-shift-ms", "1000000"]
+  let probe = invoke(
+    target,
+    ["replacement", repeat, mixed, "1", "--joint", "--bridge", ..window],
+    2,
+  )
+  guard @json.parse(probe)
+    is {
+      "replacement": {
+        "cost_increase": Number(0, ..),
+        "max_displacement_ms": Number(700000, ..),
+        "changed_targets": Array([_, ..]),
+        ..
+      },
+      ..
+    } else {
+    fail("expected a zero-cost replacement moving 700000 ms")
+  }
+  assert_false(@fs.exists(pinned))
   let review = invoke(target, [..request, ..window], 2)
   guard @json.parse(review)
     is {
